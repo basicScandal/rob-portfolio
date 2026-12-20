@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { ExternalLink } from "lucide-react";
 import { GithubIcon, TwitterIcon, LinkedinIcon } from "@/components/SocialIcons";
 import { siteConfig } from "@/lib/data";
+import { MagneticLink } from "@/components/MagneticLink";
+import { CopyHandle } from "./CopyHandle";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -44,7 +46,7 @@ export default function ContactPage() {
   return (
     <div className="grid-bg">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 pt-16 sm:pt-24 pb-16">
-        <span className="section-number">&sect; 05 &mdash; Contact</span>
+        <span className="section-number">&sect; 06 &mdash; Contact</span>
         <h1 className="font-editorial text-4xl sm:text-5xl font-bold mt-3 text-fg">
           Get in Touch
         </h1>
@@ -54,40 +56,37 @@ export default function ContactPage() {
         </p>
 
         {/* Contact Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
+        <div data-spotlight className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
           {links.map((link, i) => {
             const Icon = link.icon;
             return (
-              <a
+              <article
                 key={link.label}
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-editorial rounded-lg p-6 flex gap-4 items-start group"
+                className="card-editorial relative rounded-lg p-4 sm:p-6 flex gap-3 sm:gap-4 items-start group"
               >
-                <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0 group-hover:bg-accent/20 transition-colors">
-                  <Icon
-                    size={18}
-                    className="text-accent"
-                  />
+                <div aria-hidden="true" className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                  <Icon size={18} className="text-accent" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-editorial text-lg text-fg">
-                      {link.label}
-                    </h3>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-editorial text-lg text-fg">
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="after:absolute after:inset-0 after:rounded-lg hover:text-accent focus-visible:text-accent"
+                      >
+                        {link.label}
+                      </a>
+                    </h2>
                     <span className="font-meta text-fg-faint">
                       C{String(i + 1).padStart(2, "0")}
                     </span>
                   </div>
-                  <p className="font-mono text-sm text-accent mt-0.5">
-                    {link.handle}
-                  </p>
-                  <p className="text-sm text-fg-muted mt-1">
-                    {link.description}
-                  </p>
+                  <CopyHandle handle={link.handle} />
+                  <p className="text-sm text-fg-muted">{link.description}</p>
                 </div>
-              </a>
+              </article>
             );
           })}
         </div>
@@ -95,7 +94,7 @@ export default function ContactPage() {
         {/* Speaking Section */}
         <section className="mt-16">
           <span className="section-number">
-            &sect; 05.1 &mdash; Speaking
+            &sect; 06.1 &mdash; Speaking
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-4 text-fg">
             Speaking Engagements
@@ -109,23 +108,19 @@ export default function ContactPage() {
             </p>
             <p className="text-fg-muted leading-relaxed mt-3">
               For speaking inquiries, reach out via{" "}
-              <a
+              <MagneticLink inline
                 href={siteConfig.social.linkedin}
-                target="_blank"
-                rel="noopener noreferrer"
                 className="text-accent hover:underline"
               >
                 LinkedIn
-              </a>{" "}
+              </MagneticLink>{" "}
               or through{" "}
-              <a
+              <MagneticLink inline
                 href="https://bishopfox.com"
-                target="_blank"
-                rel="noopener noreferrer"
                 className="text-accent hover:underline"
               >
                 Bishop Fox
-              </a>
+              </MagneticLink>
               .
             </p>
           </div>
@@ -134,7 +129,7 @@ export default function ContactPage() {
         {/* Advisory */}
         <section className="mt-12">
           <span className="section-number">
-            &sect; 05.2 &mdash; Advisory
+            &sect; 06.2 &mdash; Advisory
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-4 text-fg">
             Advisory Work

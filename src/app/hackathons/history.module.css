@@ -1,0 +1,50 @@
+/* transitions.dev accordion timing, with native details for keyboard and no-JS use. */
+.history {
+  --glide: 250ms cubic-bezier(.22, 1, .36, 1);
+  margin-top: 12px;
+}
+
+.history summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.history summary::-webkit-details-marker { display: none; }
+.history svg { transition: transform var(--glide); }
+.history svg path { vector-effect: non-scaling-stroke; }
+.history[open] svg { transform: scaleY(-1); }
+
+@supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+  .history::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--glide), content-visibility var(--glide) allow-discrete;
+  }
+
+  .history[open]::details-content { grid-template-rows: 1fr; }
+
+  .history > div {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    filter: blur(2px);
+    transition: opacity var(--glide), filter var(--glide);
+  }
+
+  .history[open] > div { opacity: 1; filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history svg, .history > div { transition: none; }
+  .history::details-content { transition: none; }
+}
+
+.digit {
+  display: block;
+  white-space: pre;
+  transform: translateY(calc(1em - 100%));
+}
+.digit::before { display: block; content: attr(data-digit); }

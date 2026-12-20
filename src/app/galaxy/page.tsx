@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SystemName, useTargetPanel } from "./instruments";
 import { useRouter } from "next/navigation";
 import { WarpDrive } from "@/components/WarpDrive";
 
@@ -104,6 +105,9 @@ const SYSTEMS: StarSystem[] = [
   },
 ];
 
+const scanColumns = Array.from({ length: 40 }, (_, column) => column);
+const powerLevels = [6, 8, 10, 12, 14, 16, 18, 20];
+
 const STAR_LANES: [string, string][] = [
   ["home", "about"],
   ["home", "projects"],
@@ -121,7 +125,12 @@ export default function GalaxyPage() {
   const [hoveredSystem, setHoveredSystem] = useState<StarSystem | null>(null);
   const [selectedSystem, setSelectedSystem] = useState<StarSystem | null>(null);
   const [warpTarget, setWarpTarget] = useState<StarSystem | null>(null);
-  const [showUI, setShowUI] = useState(false);
+  const engage = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLAnchorElement | null>(null);
+  const nav = useRef<HTMLElement>(null);
+  const repaint = useRef<(() => void) | null>(null);
+  const active = selectedSystem ?? hoveredSystem;
+  const { panel, displayed } = useTargetPanel(active);
   const router = useRouter();
   const frameRef = useRef<number>(0);
   const mouseRef = useRef({ x: 0.5, y: 0.5 });
@@ -134,11 +143,6 @@ export default function GalaxyPage() {
   const laneParticlesRef = useRef<{ laneIdx: number; t: number; speed: number; size: number }[]>([]);
   // Ship state: position (0-1 normalized), target, travel progress
   const shipRef = useRef({ x: 0.5, y: 0.45, targetX: 0.5, targetY: 0.45, traveling: false, progress: 0, fromX: 0.5, fromY: 0.45, angle: 0 });
-
-  // Sync state to refs so the animation loop can read them without restarting
-  hoveredRef.current = hoveredSystem;
-  selectedRef.current = selectedSystem;
-  warpTargetRef.current = warpTarget;
 
   // Generate background stars + dust + lane particles
   useEffect(() => {
@@ -204,8 +208,6 @@ export default function GalaxyPage() {
       }
     });
     laneParticlesRef.current = lp;
-
-    setTimeout(() => setShowUI(true), 500);
   }, []);
 
   // Canvas rendering - runs once, reads state from refs
@@ -224,7 +226,7 @@ export default function GalaxyPage() {
       }
     };
     syncSize();
-    window.addEventListener("resize", syncSize);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
 
     // Pre-compute nebula positions (stable across frames)
     const nebulae = [
@@ -238,14 +240,11 @@ export default function GalaxyPage() {
 
     const startTime = performance.now();
     const animate = () => {
-      // Sync canvas size every frame to catch layout shifts
-      syncSize();
-
-      const time = (performance.now() - startTime) / 1000;
+      const time = motion.matches ? 0 : (performance.now() - startTime) / 1000;
       const w = canvas.width;
       const h = canvas.height;
-      const mx = mouseRef.current.x;
-      const my = mouseRef.current.y;
+      const mx = motion.matches ? 0.5 : mouseRef.current.x;
+      const my = motion.matches ? 0.5 : mouseRef.current.y;
 
       // Read current state from refs (no dependency needed)
       const hoveredSystem = hoveredRef.current;
@@ -318,9 +317,10 @@ export default function GalaxyPage() {
       });
 
       // === 4. Star lanes (curved, with glow + particle flow) ===
-      STAR_LANES.forEach(([fromId, toId], laneIdx) => {
-        const from = SYSTEMS.find((s) => s.id === fromId)!;
-        const to = SYSTEMS.find((s) => s.id === toId)!;
+      STAR_LANES.forEach(([fromId, toId]) => {
+        const from = SYSTEMS.find((s) => s.id === fromId);
+        const to = SYSTEMS.find((s) => s.id === toId);
+        if (!from || !to) return;
         const x1 = from.x * w, y1 = from.y * h;
         const x2 = to.x * w, y2 = to.y * h;
         // Bezier control point - offset perpendicular to midpoint
@@ -352,11 +352,12 @@ export default function GalaxyPage() {
 
       // Lane particle flow
       laneParticlesRef.current.forEach((lp) => {
-        lp.t = (lp.t + lp.speed) % 1;
+        if (!motion.matches) lp.t = (lp.t + lp.speed) % 1;
         const lane = STAR_LANES[lp.laneIdx];
         if (!lane) return;
-        const from = SYSTEMS.find((s) => s.id === lane[0])!;
-        const to = SYSTEMS.find((s) => s.id === lane[1])!;
+        const from = SYSTEMS.find((s) => s.id === lane[0]);
+        const to = SYSTEMS.find((s) => s.id === lane[1]);
+        if (!from || !to) return;
         const x1 = from.x * w, y1 = from.y * h;
         const x2 = to.x * w, y2 = to.y * h;
         const dx = x2 - x1, dy = y2 - y1;
@@ -379,7 +380,7 @@ export default function GalaxyPage() {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
-      SYSTEMS.forEach((sys, sysIdx) => {
+      SYSTEMS.forEach((sys) => {
         const sx = sys.x * w;
         const sy = sys.y * h;
         const isHovered = hoveredSystem?.id === sys.id;
@@ -513,8 +514,9 @@ export default function GalaxyPage() {
           });
         }
 
-        // Label
-        ctx.fillStyle = isHovered || isSelected ? sys.color : "rgba(200,220,255,0.4)";
+        // Small screens use the native link labels.
+        if (w < 768) return;
+        ctx.fillStyle = isHovered || isSelected ? sys.color : "rgba(200,220,255,0.85)";
         ctx.font = `${isHovered || isSelected ? "bold " : ""}10px "JetBrains Mono", monospace`;
         ctx.textAlign = "center";
         ctx.fillText(sys.name, sx, sy + sz * 2.5 + 10);
@@ -522,8 +524,10 @@ export default function GalaxyPage() {
 
       // === 6. Ambient dust ===
       dustRef.current.forEach((d) => {
-        d.x = (d.x + d.vx + 1) % 1;
-        d.y = (d.y + d.vy + 1) % 1;
+        if (!motion.matches) {
+          d.x = (d.x + d.vx + 1) % 1;
+          d.y = (d.y + d.vy + 1) % 1;
+        }
         const dx = d.x * w;
         const dy = d.y * h;
         ctx.fillStyle = `rgba(140,170,220,${d.alpha})`;
@@ -535,7 +539,7 @@ export default function GalaxyPage() {
       // === 7. Ship ===
       const ship = shipRef.current;
       if (ship.traveling) {
-        ship.progress = Math.min(1, ship.progress + 0.008);
+        ship.progress = motion.matches ? 1 : Math.min(1, ship.progress + 0.008);
         // Ease in-out
         const t = ship.progress < 0.5
           ? 2 * ship.progress * ship.progress
@@ -620,90 +624,132 @@ export default function GalaxyPage() {
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
 
-      frameRef.current = requestAnimationFrame(animate);
+      if (!motion.matches) frameRef.current = requestAnimationFrame(animate);
     };
 
-    frameRef.current = requestAnimationFrame(animate);
-    return () => {
+    let visible = false;
+    const sync = () => {
       cancelAnimationFrame(frameRef.current);
-      window.removeEventListener("resize", syncSize);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Runs once - reads state from refs to avoid teardown on hover/select
-
-  // Mouse interaction
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (!rect || rect.width === 0 || rect.height === 0) return;
-      const mx = (e.clientX - rect.left) / rect.width;
-      const my = (e.clientY - rect.top) / rect.height;
-      mouseRef.current = { x: mx, y: my };
-
-      // Hit detection with aspect-ratio-aware radius
-      // Use pixel distance: convert system pos and mouse pos to pixels, then compare
-      const hitRadiusPx = 35; // pixels
-      const found = SYSTEMS.find((sys) => {
-        const dxPx = (sys.x - mx) * rect.width;
-        const dyPx = (sys.y - my) * rect.height;
-        return Math.sqrt(dxPx * dxPx + dyPx * dyPx) < hitRadiusPx;
-      });
-      setHoveredSystem(found || null);
-    },
-    []
-  );
-
-  const handleClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (hoveredSystem) {
-        setSelectedSystem(hoveredSystem);
-        // Start ship travel to the clicked system
-        const ship = shipRef.current;
-        if (ship.x !== hoveredSystem.x || ship.y !== hoveredSystem.y) {
-          ship.fromX = ship.x;
-          ship.fromY = ship.y;
-          ship.targetX = hoveredSystem.x;
-          ship.targetY = hoveredSystem.y;
-          ship.progress = 0;
-          ship.traveling = true;
-          // Calculate angle from current to target
-          ship.angle = Math.atan2(hoveredSystem.y - ship.y, hoveredSystem.x - ship.x);
-        }
-      } else {
-        setSelectedSystem(null);
+      if (visible && !document.hidden && !warpTargetRef.current) {
+        syncSize();
+        frameRef.current = requestAnimationFrame(animate);
       }
-    },
-    [hoveredSystem]
-  );
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(canvas);
+    repaint.current = sync;
+    window.addEventListener("resize", sync);
+    document.addEventListener("visibilitychange", sync);
+    motion.addEventListener("change", sync);
+    return () => {
+      repaint.current = null;
+      cancelAnimationFrame(frameRef.current);
+      observer.disconnect();
+      window.removeEventListener("resize", sync);
+      document.removeEventListener("visibilitychange", sync);
+      motion.removeEventListener("change", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    hoveredRef.current = hoveredSystem;
+    selectedRef.current = selectedSystem;
+    warpTargetRef.current = warpTarget;
+    repaint.current?.();
+    if (!warpTarget) return;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const skip = () => { if (motion.matches) router.push(warpTarget.href); };
+    motion.addEventListener("change", skip);
+    return () => motion.removeEventListener("change", skip);
+  }, [hoveredSystem, selectedSystem, warpTarget, router]);
+
+  useEffect(() => {
+    if (selectedSystem && !warpTarget) engage.current?.focus({ preventScroll: true });
+  }, [selectedSystem, warpTarget]);
+
+  useEffect(() => {
+    function navigate(e: KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "Escape") {
+        if (warpTarget) { setWarpTarget(null); return; }
+        if (selectedSystem) trigger.current?.focus({ preventScroll: true });
+        setSelectedSystem(null);
+        setHoveredSystem(null);
+        return;
+      }
+      if (warpTarget) return;
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 :
+        e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const links = nav.current?.querySelectorAll("a");
+      if (!links) return;
+      const index = active ? SYSTEMS.indexOf(active) : Array.from(links).indexOf(document.activeElement as HTMLAnchorElement);
+      links[index < 0 ? 0 : (index + step + links.length) % links.length].focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [active, selectedSystem, warpTarget]);
+
+  function select(system: StarSystem | null) {
+    if (warpTarget) return;
+    setSelectedSystem(system);
+    if (!system) return;
+    const ship = shipRef.current;
+    ship.fromX = ship.x;
+    ship.fromY = ship.y;
+    ship.targetX = system.x;
+    ship.targetY = system.y;
+    ship.progress = 0;
+    ship.traveling = true;
+    ship.angle = Math.atan2(system.y - ship.y, system.x - ship.x);
+  }
+
+  function hit(event: React.MouseEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    mouseRef.current = { x: x / rect.width, y: y / rect.height };
+    return SYSTEMS.find(sys => Math.hypot(sys.x * rect.width - x, sys.y * rect.height - y) < 35) ?? null;
+  }
 
   const handleWarp = () => {
-    if (!selectedSystem) return;
-    setWarpTarget(selectedSystem);
-  };
-
-  const handleWarpComplete = () => {
-    if (selectedSystem) {
+    if (!selectedSystem || warpTarget) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !canvasRef.current?.getContext("2d")) {
       router.push(selectedSystem.href);
+    } else {
+      setWarpTarget(selectedSystem);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-[#050510] overflow-hidden select-none" style={{ cursor: hoveredSystem ? "pointer" : "crosshair" }}>
+    <main className="fixed inset-0 bg-[#050510] overflow-hidden select-none" style={{ cursor: hoveredSystem ? "pointer" : "crosshair" }}>
       <canvas
         ref={canvasRef}
+        aria-label="Star map. Choose a destination in Systems."
         className="absolute inset-0"
         style={{ width: "100%", height: "100%" }}
-        onMouseMove={handleMouseMove}
-        onClick={handleClick}
+        onMouseMove={event => {
+          const system = hit(event);
+          if (system !== hoveredRef.current) setHoveredSystem(system);
+        }}
+        onMouseLeave={() => setHoveredSystem(null)}
+        onClick={event => {
+          trigger.current = null;
+          select(hit(event));
+        }}
       />
 
       {/* Top HUD */}
       <div
-        className={`absolute top-0 left-0 right-0 p-4 transition-opacity duration-1000 ${showUI ? "opacity-100" : "opacity-0"}`}
+        className="absolute top-0 left-0 right-0 p-4 pointer-events-none"
       >
         <div className="flex items-start justify-between max-w-6xl mx-auto gap-4">
           <div className="min-w-0">
-            <p className="font-mono text-[9px] sm:text-[10px] tracking-[0.2em] text-green-400/60 uppercase">
+            <p className="font-mono text-[9px] sm:text-[10px] tracking-[0.2em] text-green-300 uppercase">
               Galactic Navigation
             </p>
             <h1 className="font-mono text-sm sm:text-lg text-green-400 mt-1">
@@ -711,27 +757,53 @@ export default function GalaxyPage() {
             </h1>
           </div>
           <div className="text-right shrink-0">
-            <button
-              onClick={() => router.push("/")}
-              className="font-mono text-[10px] text-green-400/60 hover:text-green-400 transition-colors"
-            >
+            <a href="/" className="pointer-events-auto inline-flex focus-visible:outline-white min-h-11 items-center font-mono text-xs text-green-300 hover:underline">
               [EXIT]
-            </button>
+            </a>
           </div>
         </div>
       </div>
 
+      <nav ref={nav} aria-label="Systems"
+        className="absolute inset-0 pointer-events-none md:inset-auto md:top-20 md:right-4 md:border md:border-green-400/20 md:rounded md:bg-[#050510]/95 md:p-3">
+        <p className="hidden md:block font-mono text-[10px] uppercase tracking-widest text-green-300 mb-2">Systems</p>
+        {SYSTEMS.map(sys => (
+          <a key={sys.id} href={sys.href}
+            aria-label={`${sys.name}, ${sys.id}`}
+            aria-expanded={selectedSystem === sys}
+            className="pointer-events-auto max-md:min-w-11 max-md:justify-center max-md:absolute max-md:-translate-x-1/2 max-md:-translate-y-1/2 flex items-center gap-2 min-h-11 md:min-h-7 font-mono text-[10px] md:text-[11px] text-green-200 hover:underline focus-visible:outline-white"
+            style={{ left: `${sys.x * 100}%`, top: `${sys.y * 100}%` }}
+            onFocus={() => {
+              setSelectedSystem(null);
+              setHoveredSystem(sys);
+            }}
+            onBlur={() => setHoveredSystem(null)}
+            onMouseEnter={() => setHoveredSystem(sys)}
+            onMouseLeave={() => setHoveredSystem(null)}
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              trigger.current = event.currentTarget;
+              select(sys);
+            }}
+          >
+            <span className="hidden md:block w-2 h-2 rounded-full" style={{ backgroundColor: sys.color }} />
+            <span className="max-md:translate-y-9 max-md:bg-[#050510]/85" style={{ color: active === sys ? sys.color : undefined }}>
+              {sys.name}
+            </span>
+          </a>
+        ))}
+      </nav>
+
       {/* System Info Panel — HUD */}
-      {(hoveredSystem || selectedSystem) && (
-        <div
-          className={`absolute bottom-0 left-0 right-0 transition-all duration-500 ${showUI ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-        >
-          <div className="max-w-3xl mx-auto p-4">
+      {displayed && (
+        <div aria-hidden={!active} className={`absolute left-0 right-0 pointer-events-none ${displayed.y > .65 ? "top-14 md:top-auto md:bottom-0" : "bottom-0"}`}>
+          <div ref={panel} className="max-w-3xl mx-auto p-3">
             <div
               className="relative bg-[#050510]/95 backdrop-blur-md overflow-hidden"
               style={{
-                border: `1px solid ${(selectedSystem || hoveredSystem)!.color}30`,
-                boxShadow: `0 0 30px ${(selectedSystem || hoveredSystem)!.color}15, inset 0 0 30px ${(selectedSystem || hoveredSystem)!.color}08`,
+                border: `1px solid ${displayed.color}30`,
+                boxShadow: `0 0 30px ${displayed.color}15, inset 0 0 30px ${displayed.color}08`,
               }}
             >
               {/* Corner accents */}
@@ -744,84 +816,83 @@ export default function GalaxyPage() {
                 <div
                   key={pos}
                   className={`absolute w-4 h-4 ${pos}`}
-                  style={{ borderColor: (selectedSystem || hoveredSystem)!.color }}
+                  style={{ borderColor: displayed.color }}
                 />
               ))}
 
               {/* Top scanline bar */}
               <div className="h-[1px] w-full flex">
-                {Array.from({ length: 40 }).map((_, i) => (
+                {scanColumns.map(i => (
                   <div
                     key={i}
                     className="flex-1 h-full"
                     style={{
-                      backgroundColor: (selectedSystem || hoveredSystem)!.color,
+                      backgroundColor: displayed.color,
                       opacity: Math.sin(i * 0.4) * 0.3 + 0.2,
                     }}
                   />
                 ))}
               </div>
 
-              <div className="p-5">
+              <div className="p-4 sm:p-5">
                 {/* Header row: classification + coordinates */}
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     {/* Status indicator */}
                     <div
-                      className="w-2 h-2 rounded-full animate-pulse"
+                      className="w-2 h-2 rounded-full motion-safe:animate-pulse"
                       style={{
-                        backgroundColor: (selectedSystem || hoveredSystem)!.color,
-                        boxShadow: `0 0 8px ${(selectedSystem || hoveredSystem)!.color}`,
+                        backgroundColor: displayed.color,
+                        boxShadow: `0 0 8px ${displayed.color}`,
                       }}
                     />
                     <p className="font-mono text-[9px] tracking-[0.2em] uppercase"
-                      style={{ color: `${(selectedSystem || hoveredSystem)!.color}99` }}
+                      style={{ color: displayed.color }}
                     >
-                      {(selectedSystem || hoveredSystem)!.type}
+                      {displayed.type}
                     </p>
                   </div>
-                  <div className="flex gap-4">
-                    <span className="font-mono text-[9px] text-green-400/30">
-                      X:{((selectedSystem || hoveredSystem)!.x * 1000).toFixed(0)}
+                  <div className="hidden sm:flex gap-4">
+                    <span className="font-mono text-[9px] text-green-300">
+                      X:{(displayed.x * 1000).toFixed(0)}
                     </span>
-                    <span className="font-mono text-[9px] text-green-400/30">
-                      Y:{((selectedSystem || hoveredSystem)!.y * 1000).toFixed(0)}
+                    <span className="font-mono text-[9px] text-green-300">
+                      Y:{(displayed.y * 1000).toFixed(0)}
                     </span>
-                    <span className="font-mono text-[9px] text-green-400/30">
-                      R:{((selectedSystem || hoveredSystem)!.size * 12.4).toFixed(0)}ly
+                    <span className="font-mono text-[9px] text-green-300">
+                      R:{(displayed.size * 12.4).toFixed(0)}ly
                     </span>
                   </div>
                 </div>
 
                 {/* Main content */}
-                <div className="flex items-end justify-between gap-6">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-6">
                   <div className="min-w-0">
                     <h2
                       className="font-mono text-2xl sm:text-3xl font-bold tracking-wide"
                       style={{
-                        color: (selectedSystem || hoveredSystem)!.color,
-                        textShadow: `0 0 20px ${(selectedSystem || hoveredSystem)!.color}40`,
+                        color: displayed.color,
+                        textShadow: `0 0 20px ${displayed.color}40`,
                       }}
                     >
-                      {(selectedSystem || hoveredSystem)!.name}
+                      <SystemName name={displayed.name} />
                     </h2>
-                    <p className="font-mono text-xs text-green-400/50 mt-1.5 tracking-wide">
-                      {(selectedSystem || hoveredSystem)!.description}
+                    <p className="font-mono text-xs text-green-300 mt-1.5 tracking-wide">
+                      {displayed.description}
                     </p>
 
                     {/* Route info when selected */}
                     {selectedSystem && (
-                      <div className="flex items-center gap-4 mt-3">
+                      <div className="hidden sm:flex items-center gap-4 mt-3">
                         <div className="flex items-center gap-2">
                           <div className="w-1.5 h-1.5 rounded-full bg-green-400" />
-                          <span className="font-mono text-[9px] text-green-400/50">SOL PRIME</span>
+                          <span className="font-mono text-[9px] text-green-300">SOL PRIME</span>
                         </div>
                         <div className="flex-1 max-w-[80px] h-[1px] relative overflow-hidden">
                           <div
-                            className="absolute inset-0"
+                            className="absolute inset-0 motion-safe:animate-[warpRoutePulse_1s_ease-in-out_infinite]"
                             style={{
                               background: `linear-gradient(90deg, #39d353, ${selectedSystem.color})`,
-                              animation: "warpRoutePulse 1s ease-in-out infinite",
                             }}
                           />
                         </div>
@@ -831,12 +902,12 @@ export default function GalaxyPage() {
                             style={{ backgroundColor: selectedSystem.color }}
                           />
                           <span className="font-mono text-[9px]"
-                            style={{ color: `${selectedSystem.color}80` }}
+                            style={{ color: selectedSystem.color }}
                           >
                             {selectedSystem.name}
                           </span>
                         </div>
-                        <span className="font-mono text-[9px] text-green-400/30 ml-2">
+                        <span className="font-mono text-[9px] text-green-300 ml-2">
                           {(Math.sqrt(
                             (selectedSystem.x - 0.5) ** 2 +
                             (selectedSystem.y - 0.45) ** 2
@@ -850,16 +921,19 @@ export default function GalaxyPage() {
                   {selectedSystem && (
                     <div className="shrink-0">
                       <button
+                        ref={engage}
+                        type="button"
                         onClick={handleWarp}
-                        className="relative group"
+                        aria-label={`Engage warp to ${selectedSystem.name}, ${selectedSystem.id}`}
+                        className="relative group pointer-events-auto cursor-pointer focus-visible:outline-white"
                       >
                         {/* Glow ring behind button */}
                         <div
-                          className="absolute -inset-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 blur-sm"
+                          className="absolute -inset-1 rounded-lg opacity-0 group-hover:opacity-100 motion-safe:transition-opacity motion-safe:duration-300 blur-sm"
                           style={{ backgroundColor: `${selectedSystem.color}30` }}
                         />
                         <div
-                          className={`relative font-mono text-xs tracking-[0.15em] px-6 py-3 rounded-lg border transition-all duration-300 ${
+                          className={`relative font-mono text-xs tracking-[0.15em] px-6 py-3 rounded-lg border motion-safe:transition-opacity motion-safe:duration-300 ${
                             warpTarget
                               ? "text-black font-bold"
                               : "hover:bg-opacity-20"
@@ -875,7 +949,7 @@ export default function GalaxyPage() {
                         >
                           {warpTarget ? (
                             <span className="flex items-center gap-2">
-                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#050510] animate-pulse" />
+                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#050510] motion-safe:animate-pulse" />
                               WARPING
                             </span>
                           ) : (
@@ -888,8 +962,8 @@ export default function GalaxyPage() {
                 </div>
 
                 {/* Bottom telemetry bar */}
-                <div className="mt-4 pt-3 border-t flex items-center justify-between"
-                  style={{ borderColor: `${(selectedSystem || hoveredSystem)!.color}15` }}
+                <div className="mt-4 pt-3 border-t hidden sm:flex items-center justify-between"
+                  style={{ borderColor: `${displayed.color}15` }}
                 >
                   <div className="flex gap-6">
                     {[
@@ -898,14 +972,14 @@ export default function GalaxyPage() {
                       { label: "NAV", value: selectedSystem ? "LOCKED" : "SCAN" },
                     ].map((stat) => (
                       <div key={stat.label} className="flex items-center gap-2">
-                        <span className="font-mono text-[8px] text-green-400/25 tracking-wider">
+                        <span className="font-mono text-[8px] text-green-300 tracking-wider">
                           {stat.label}
                         </span>
                         <span className="font-mono text-[9px]"
                           style={{
                             color: stat.value === "READY" || stat.value === "LOCKED"
-                              ? (selectedSystem || hoveredSystem)!.color
-                              : "rgba(57,211,83,0.4)",
+                              ? displayed.color
+                              : "rgba(160,240,200,0.85)",
                           }}
                         >
                           {stat.value}
@@ -915,18 +989,18 @@ export default function GalaxyPage() {
                   </div>
                   {/* Power level bars */}
                   <div className="flex items-center gap-1">
-                    {Array.from({ length: 8 }).map((_, i) => (
+                    {powerLevels.map((height, i) => (
                       <div
-                        key={i}
-                        className="w-1 rounded-sm transition-all duration-300"
+                        key={height}
+                        className="w-1 rounded-sm motion-safe:transition-opacity motion-safe:duration-300"
                         style={{
-                          height: `${6 + i * 2}px`,
+                          height,
                           backgroundColor: selectedSystem
                             ? i < 6
-                              ? (selectedSystem || hoveredSystem)!.color
-                              : `${(selectedSystem || hoveredSystem)!.color}30`
+                              ? displayed.color
+                              : `${displayed.color}30`
                             : i < 3
-                              ? "rgba(57,211,83,0.4)"
+                              ? "rgba(160,240,200,0.85)"
                               : "rgba(57,211,83,0.1)",
                         }}
                       />
@@ -939,38 +1013,10 @@ export default function GalaxyPage() {
         </div>
       )}
 
-      {/* Legend - hidden on mobile */}
-      <div
-        className={`absolute top-20 right-4 transition-opacity duration-1000 hidden md:block ${showUI ? "opacity-100" : "opacity-0"}`}
-      >
-        <div className="border border-green-400/10 bg-[#050510]/80 rounded p-3">
-          <p className="font-mono text-[9px] tracking-[0.15em] text-green-400/30 uppercase mb-2">
-            Systems
-          </p>
-          {SYSTEMS.map((sys) => (
-            <div
-              key={sys.id}
-              className="flex items-center gap-2 py-0.5 cursor-pointer hover:opacity-100 opacity-60 transition-opacity"
-              onClick={() => setSelectedSystem(sys)}
-            >
-              <div
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: sys.color }}
-              />
-              <span className="font-mono text-[10px] text-green-400/70">
-                {sys.name}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* Warp Drive Animation */}
-      <WarpDrive
-        active={!!warpTarget}
-        color={warpTarget?.color || "#39d353"}
-        onComplete={handleWarpComplete}
-      />
-    </div>
+      {warpTarget && (
+        <WarpDrive active color={warpTarget.color} onComplete={() => router.push(warpTarget.href)} />
+      )}
+    </main>
   );
 }

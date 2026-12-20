@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { MagneticLink } from "@/components/MagneticLink";
+import { EventNumber } from "./EventNumber";
+import styles from "./history.module.css";
 
 export const metadata: Metadata = {
   title: "Hackathons",
@@ -63,7 +66,7 @@ export default function HackathonsPage() {
   return (
     <div className="grid-bg">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 pt-16 sm:pt-24 pb-16">
-        <span className="section-number">&sect; 06 &mdash; Hackathons</span>
+        <span className="section-number">&sect; 03 &mdash; Hackathons</span>
         <h1 className="font-editorial text-4xl sm:text-5xl font-bold mt-3 text-fg">
           NEBULA:FOG
         </h1>
@@ -76,14 +79,12 @@ export default function HackathonsPage() {
 
         {/* Hero Link */}
         <div className="mt-6">
-          <a
+          <MagneticLink
             href="https://nebulafog.ai"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium"
+            className="btn-primary px-5 py-2.5 rounded-lg text-sm font-medium"
           >
             nebulafog.ai <ExternalLink size={14} />
-          </a>
+          </MagneticLink>
         </div>
 
         {/* Co-organizers */}
@@ -115,7 +116,7 @@ export default function HackathonsPage() {
         {/* The Story */}
         <section className="mt-16">
           <span className="section-number">
-            &sect; 06.1 &mdash; The Story
+            &sect; 03.1 &mdash; The Story
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-6 text-fg">
             Why This Exists
@@ -145,12 +146,12 @@ export default function HackathonsPage() {
         {/* Challenge Tracks */}
         <section className="mt-16">
           <span className="section-number">
-            &sect; 06.2 &mdash; Challenge Tracks
+            &sect; 03.2 &mdash; Challenge Tracks
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-8 text-fg">
             What Gets Built
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div data-reveal-group className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {challengeTracks.map((track) => (
               <div key={track.name} className="card-editorial rounded-lg p-6">
                 <div className="flex items-start justify-between mb-3">
@@ -170,14 +171,17 @@ export default function HackathonsPage() {
         {/* Events Timeline */}
         <section className="mt-16">
           <span className="section-number">
-            &sect; 06.3 &mdash; Events
+            &sect; 03.3 &mdash; Events
           </span>
-          <h2 className="font-editorial text-2xl mt-2 mb-8 text-fg">
-            Event History
-          </h2>
+          <div className="flex items-center justify-between mt-2 mb-8 gap-3">
+            <h2 className="font-editorial text-2xl text-fg">Event History</h2>
+            <span className="font-meta text-fg-faint">
+              <EventNumber value={String(events.length)} /> events
+            </span>
+          </div>
           <div className="space-y-8">
             {events.map((event, i) => (
-              <div key={event.name} className="card-editorial rounded-lg p-6">
+              <div key={event.name} className="card-editorial rounded-lg p-4 sm:p-6">
                 <div className="flex items-start justify-between mb-4">
                   <div>
                     <h3 className="font-editorial text-xl text-fg">
@@ -191,56 +195,54 @@ export default function HackathonsPage() {
                       href={event.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-fg-faint hover:text-accent transition-colors"
+                      className="flex items-center justify-center w-11 h-11 shrink-0 text-fg-faint hover:text-accent"
                       aria-label={`Visit ${event.name}`}
                     >
                       <ExternalLink size={16} />
                     </a>
                   )}
                 </div>
-                <p className="text-sm text-fg-muted leading-relaxed">
-                  {event.description}
-                </p>
 
-                {/* Stats */}
-                <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-dashed border-border">
-                  <div>
-                    <p className="font-editorial text-xl font-bold text-fg">
-                      {event.stats.builders}
-                    </p>
-                    <p className="font-meta text-fg-faint">Builders</p>
-                  </div>
-                  <div>
-                    <p className="font-editorial text-xl font-bold text-fg">
-                      {event.stats.projects}
-                    </p>
-                    <p className="font-meta text-fg-faint">Projects</p>
-                  </div>
-                  <div>
-                    <p className="font-editorial text-xl font-bold text-fg">
-                      {event.stats.tracks}
-                    </p>
-                    <p className="font-meta text-fg-faint">Tracks</p>
-                  </div>
-                </div>
+                <dl className="grid grid-cols-3 gap-1 pt-4 border-t border-dashed border-border">
+                  {Object.entries(event.stats).map(([label, value]) => (
+                    <div key={label} className="flex flex-col-reverse">
+                      <dt className="font-meta text-fg-faint">{label}</dt>
+                      <dd className="font-editorial text-xl font-bold text-fg">
+                        <EventNumber value={value} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
 
-                {/* Panelists */}
-                {event.panelists && (
-                  <div className="mt-4 pt-4 border-t border-dashed border-border">
-                    <span className="font-meta text-fg-faint">Panel</span>
-                    <ul className="mt-2 space-y-1">
-                      {event.panelists.map((p) => (
-                        <li
-                          key={p}
-                          className="text-sm text-fg-muted flex items-center gap-2"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
-                          {p}
-                        </li>
-                      ))}
-                    </ul>
+                <details className={styles.history} open={i === 0}>
+                  <summary className="text-accent text-sm font-medium">
+                    <span>
+                      {event.panelists ? "Event details and panelists" : "Event details"}
+                      <span className="sr-only"> for {event.name}</span>
+                    </span>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  <div>
+                    <p className="text-sm text-fg-muted leading-relaxed">{event.description}</p>
+                    {/* Panelists */}
+                    {event.panelists && (
+                      <div className="mt-4 pt-4 border-t border-dashed border-border">
+                        <span className="font-meta text-fg-faint">Panel</span>
+                        <ul className="mt-2 space-y-1">
+                          {event.panelists.map((p) => (
+                            <li
+                              key={p}
+                              className="text-sm text-fg-muted flex items-center gap-2"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
+                              {p}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
-                )}
+                </details>
               </div>
             ))}
           </div>
@@ -249,7 +251,7 @@ export default function HackathonsPage() {
         {/* Gallery */}
         <section className="mt-16">
           <span className="section-number">
-            &sect; 06.4 &mdash; Gallery
+            &sect; 03.4 &mdash; Gallery
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-4 text-fg">
             Demo Gallery

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Menu, X, Sun, Moon } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
+import { sweep } from "./sectionMotion";
 import clsx from "clsx";
 
 const navItems = [
@@ -48,16 +49,7 @@ export function Header() {
       line.hidden = false;
       line.style.transform = `translateX(${x}px) scaleX(${length})`;
       if (!animate || !old.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const frequency = Math.sqrt(170 / 1.2 - 100);
-      const frames = Array.from({ length: 61 }, (_, i) => {
-        const t = i / 60;
-        const rest = i === 60 ? 0 : Math.exp(-10*t) *
-          (Math.cos(frequency*t) + 10/frequency * Math.sin(frequency*t));
-        const left = x + (old.left - base - x) * rest;
-        const width = length + (old.width - length) * rest;
-        return { transform: `translateX(${left}px) scaleX(${width})` };
-      });
-      animation = line.animate(frames, { duration: 1000 });
+      animation = sweep(line, x, length, old.left - base, old.width);
     }
     const reset = () => show(el.querySelector(`a[data-route="${section}"]`), false);
     const follow = (e: Event) => show(e.target instanceof Element ? e.target : null);

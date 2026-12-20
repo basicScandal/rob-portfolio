@@ -1,0 +1,143 @@
+/* The section pages share the homepage's grid, type and spacing. */
+.sections .grid-bg > div:has(> .section-number) {
+  padding-top: clamp(40px, 5.6vw, 84px);
+}
+.sections + footer { margin-top: 0; }
+.sections .grid-bg h1 { letter-spacing: -.03em; }
+.sections .grid-bg :is(h2,h3) { text-wrap: balance; }
+.sections .grid-bg p { text-wrap: pretty; }
+.sections .grid-bg .section-number { font-size: .72rem; }
+.sections .grid-bg .card-editorial { min-width: 0; overflow-wrap: anywhere; }
+.sections .grid-bg .card-editorial .font-meta { font-size: .6875rem; }
+.sections .grid-bg .card-editorial:not(a):hover,
+.sections .grid-bg .focus-dim .card-editorial:hover,
+.sections .grid-bg .project-card:hover {
+  transform: none;
+  border-color: var(--border);
+}
+.sections .grid-bg .transition-colors { transition: none; }
+.sections .grid-bg .prose { color: var(--fg-muted); }
+.sections .grid-bg .prose a { color: var(--accent); text-underline-offset: .2em; }
+.sections .grid-bg .prose strong { color: var(--fg); }
+
+/* Keep contrast above AA while applying the focus-dim delay across gutters. */
+.sections :is(.focus-dim > *, #conferences .card-editorial) {
+  --fg-faint: var(--fg-muted);
+  transition: opacity .5s cubic-bezier(.2,.7,.2,1) .08s, filter .5s cubic-bezier(.2,.7,.2,1) .08s;
+}
+@media (hover:hover) and (pointer:fine) {
+  .sections .focus-dim:not(:has(:focus-visible)):has(> :hover) > :not(:hover),
+  #conferences:not(:has(:focus-visible)):has(.card-editorial:hover) .card-editorial:not(:hover) {
+    opacity: .92;
+    filter: grayscale(.65);
+    transition-delay: 0s;
+  }
+}
+.sections .focus-dim:has(:focus-visible) > :not(:focus-within),
+#conferences:has(:focus-visible) .card-editorial:not(:focus-within) {
+  opacity: .92;
+  filter: grayscale(.65);
+  transition-delay: 0s;
+}
+
+/* Each segment ends at the next milestone. Static browsers show a complete line. */
+.career { margin-left: 6px; }
+.career li::before, .career li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  background: var(--accent);
+}
+.career li::before {
+  top: .45rem;
+  left: -5px;
+  width: 11px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.career li:not(:last-child)::after {
+  top: .75rem;
+  height: 100%;
+  width: 1px;
+  left: 0;
+  transform-origin: top;
+}
+@keyframes connect-entry { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .career li:not(:last-child)::after {
+      animation: connect-entry linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+.project-plate {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-height: 96px;
+  color: #9cb4ab;
+  background:
+    linear-gradient(90deg, #7deaaa10 1px, transparent 1px) center / 20px 20px,
+    linear-gradient(#7deaaa10 1px, transparent 1px) center / 20px 20px,
+    linear-gradient(120deg,#1a1a2e,#10111d);
+}
+.project-card .border-dashed > span { flex: none; white-space: nowrap; }
+.project-card svg { color: var(--fg-faint); }
+.project-card:is(:hover,:focus-visible) :is(h2, svg) { color: var(--accent); }
+.project-card:is(:hover,:focus-visible) [data-decode] { color: #57df6e; }
+.writing-list h2 { position: relative; width: fit-content; }
+.writing-list [data-sweep] {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 1px;
+  background: var(--accent);
+  transform-origin: left;
+  opacity: 0;
+}
+.writing-list a:is(:hover,:focus-visible) [data-sweep] { opacity: 1; }
+.writing-list a:focus-visible h2 { color: var(--accent); }
+
+.talk-nav {
+  position: sticky;
+  top: 56px;
+  z-index: 5;
+  display: flex;
+  gap: clamp(18px,4vw,36px);
+  margin-block: 32px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: .925rem;
+  color: var(--fg-muted);
+}
+.talk-nav a { display: flex; align-items: center; min-height: 48px; }
+.talk-nav a:is(:hover,[aria-current]) { color: var(--accent); }
+.talk-nav ~ section { scroll-margin-top: 48px; }
+.talk-year {
+  position: sticky;
+  z-index: 4;
+  top: 104px;
+  padding-block: 8px;
+  background: var(--bg);
+}
+.talk-links > a { min-height: 32px; scroll-margin-top: 104px; }
+.talk-links > a:focus-visible { text-decoration: underline; }
+.talk-nav ~ section a:focus-visible { scroll-margin-top: 104px; }
+@media (max-width: 639px) {
+  .sections .grid-bg > div:has(> .section-number) { padding-inline: 20px; }
+  .sections .grid-bg h1 { font-size: clamp(2rem, 8vw, 2.4rem); }
+  .sections .grid-bg h1 + p.text-lg { font-size: 1rem; }
+  .talk-nav { justify-content: space-between; font-size: .825rem; }
+  .talk-links > a { min-height: 44px; }
+  .project-plate { min-height: 76px; }
+  .writing-list a > div:first-child { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .sections .grid-bg .card-editorial.p-6 { padding: 18px; }
+}
+@media (max-height: 450px) {
+  .talk-nav, .talk-year { position: relative; top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sections :is(.focus-dim > *, #conferences .card-editorial),
+  .sections .transition-opacity { transition: none; }
+}
