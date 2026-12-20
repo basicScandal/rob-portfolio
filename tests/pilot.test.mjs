@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {advance,bounds,closest,coordinates,depart,distance} from "../src/app/galaxy/beyond/pilot.ts";
+import {create} from "../src/app/galaxy/beyond/stellar.ts";
+
+const neutral={x:0,y:0};
+
+test("autopilot arrives exactly once at every system, at high and low frame rates",()=>{
+  for(const mode of ["Frontier","Sandbox","Daily","Dominion"]){
+    const stars=coordinates(create(mode,"BEACON",2).worlds);
+    for(const dt of [.05,1/60,1/144]){
+      const p=depart(stars[0]);
+      for(const [target,star] of stars.entries()){
+        p.target=target;
+        let arrival=-1;
+        for(let t=0;t<5&&arrival<0;t+=dt)arrival=advance(p,stars,neutral,false,dt);
+        assert.equal(arrival,target);
+        assert.equal(closest(p,stars),target);
+        assert.ok(distance(p,star)<=105);
+        assert.equal(advance(p,stars,neutral,false,dt),-1);
+        assert.equal(p.target,-1);
+      }
+    }
+  }
+});
+
+test("touching the helm cancels a course even inside the arrival radius",()=>{
+  const stars=coordinates(create("Daily","FLIGHT",1).worlds);
+  const p={...depart(stars[0]),...stars[0],target:0};
+  assert.equal(advance(p,stars,{x:1,y:0},false,.05),-1);
+  assert.equal(p.target,-1);
+  assert.ok(p.vx>0);
+  for(let i=0;i<60;i++)assert.equal(advance(p,stars,neutral,false,1/60),-1);
+  assert.equal(p.vx,0);
+});
+
+test("diagonal thrust stays normalized, long pauses and boosted flight respect bounds",()=>{
+  const stars=coordinates(create("Sandbox","FLEET",0).worlds);
+  const a=depart(stars[0]),b={...a},c={...a};
+  const diagonal={x:1,y:1};
+  advance(a,stars,diagonal,false,10);
+  advance(b,stars,{x:1,y:0},false,.05);
+  advance(c,stars,diagonal,true,.05);
+  assert.ok(Math.abs(Math.hypot(a.vx,a.vy)-b.vx)<1e-6);
+  assert.ok(c.vx>a.vx);
+  const span=bounds(stars.length);
+  for(let i=0;i<200;i++)assert.equal(advance(c,stars,diagonal,true,.05),-1);
+  assert.equal(c.x,span.x-50);
+  assert.equal(c.y,span.y-50);
+  assert.equal(c.vx,0);
+  assert.equal(c.vy,0);
+});

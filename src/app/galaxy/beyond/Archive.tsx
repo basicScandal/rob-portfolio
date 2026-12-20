@@ -22,7 +22,9 @@ export function Share({game}:{game:Report}){
 export function Log({game:g}:{game:Game}){
   return <div className={s.log}>
     <h2>Flight log · {g.seed}</h2>
-    <p>Survey any unknown signal, then claim an open world. Orders take one turn. Selecting systems and answering transmissions is free.</p>
+    <p>Drag or use WASD or the arrow keys to fly. Hold B to boost. Pinch or use + and − to zoom. Flying and visiting known planets are free.</p>
+    <p>Tap a signal or press E to approach the nearest system. Scouting costs one turn on arrival. Steer away or press Esc to cancel. In orbit, press E to see the surface or Esc to fly out.</p>
+    <p>Choose Chart to plan orders. Each order costs one turn. Answering transmissions is free.</p>
     <p>Each charted system earns 1 point. Add 5 per colony, 4 per technology and 8 per alliance. Sign treaties at 3 trust. At −2 trust rivals can seize undefended colonies every sixth turn if their fleet is stronger.</p>
     <p>Alloy builds ships and colonies. Data buys research and trust. Each turn pays income from the start of the turn. Population adds alloy at 4 and data at 6.</p>
     <Share game={g}/>

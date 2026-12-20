@@ -2,33 +2,40 @@
 
 import {useEffect, useRef, useState, type CSSProperties} from "react";
 import {Vessel} from "./Art";
-import {arms,auto,bearing,cells,distance,engage,forces,headings,move,shot,steps,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
+import {Cinematic} from "./Cinematic";
+import {arms,auto,automatic,bearing,cells,distance,engage,forces,headings,move,shot,steps,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
 import type {Game,Move} from "./model";
 import css from "./fleet.module.css";
 
 const key="theoradical.beyond.combat.v1";
 const cellLabel=(cell:number)=>String.fromCharCode(65+x(cell))+(y(cell)+1);
-type Command=number|Attack|"auto";
+type Command=number|Attack|"auto"|"round";
+type Playback="playing"|"paused"|"manual";
 function follow(c:Combat,f:Forces,command:Command) {
   if(c.result) return c;
+  if(command==="round") return automatic(c,f).next;
   if(command==="auto") return auto(c,f);
   if(typeof command==="number" && Number.isInteger(command) && command<0 && command>=-4)
     return {...c,shield:-command-1};
   if(typeof command==="number" || arms.includes(command)) return move(c,f,command);
   return c;
 }
-function restore(scope:string,f:Forces):Command[] {
+function restore(scope:string,f:Forces):{moves:Command[];mode:Playback;beat:number;speed:number} {
+  const fresh={moves:[],mode:"playing" as const,beat:0,speed:1};
   try {
     const stored=JSON.parse(localStorage.getItem(key) ?? "null");
-    if(stored?.scope!==scope || !Array.isArray(stored.moves)) return [];
+    if(stored?.scope!==scope || !Array.isArray(stored.moves)) return fresh;
     let c=engage(f);
     for(const cmd of stored.moves) {
       const next=follow(c,f,cmd);
-      if(next===c) return [];
+      if(next===c) return fresh;
       c=next;
     }
-    return stored.moves;
-  } catch { return []; }
+    const mode=stored.mode==="playing" || stored.mode==="paused" ? stored.mode : "manual";
+    const beat=mode!=="manual" && !c.result && [1,2,3,4].includes(stored.beat) ? stored.beat : 0;
+    const speed=[2,4].includes(stored.speed) ? stored.speed : 1;
+    return {moves:stored.moves,mode,beat,speed};
+  } catch { return fresh; }
 }
 const point=(n:number)=>[x(n)*100+50,y(n)*100+50];
 
@@ -53,7 +60,9 @@ function Volley({arm,from,to,enemy=false}:{arm:Attack;from:number;to:number;enem
 export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=>void;sound:(key:string)=>void}) {
   const f=forces(game,at);
   const scope=JSON.stringify([game.mode,game.seed,game.civ,game.turn,at]);
-  const [moves,setMoves]=useState<Command[]>(()=>restore(scope,f));
+  const [initial]=useState(()=>restore(scope,f));
+  const [mode,setMode]=useState(initial.mode);
+  const [moves,setMoves]=useState(initial.moves);
   const [storage,setStorage]=useState(true);
   const report=useRef<HTMLHeadingElement>(null);
   const controls=useRef<HTMLDivElement>(null);
@@ -66,6 +75,22 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
   const animate=moves.length>restored;
   const ready=f.rival && f.rival.trust>=0;
   const price=game.ships.length>1 ? "lose "+game.ships.at(-1)?.name : "pay "+Math.min(5,game.alloy)+" alloy";
+  const playbackSpeed=useRef(initial.speed);
+  const beat=useRef(initial.beat);
+  function persist(next:Command[],playback:Playback) {
+    try { localStorage.setItem(key,JSON.stringify({scope,moves:next,mode:playback,beat:beat.current,speed:playbackSpeed.current})); }
+    catch { setStorage(false); }
+  }
+  function switchTo(next:Playback) {
+    // Once a hit has landed, a takeover starts on the following round.
+    const finishRound=next==="manual" && beat.current>=2;
+    if(next==="manual") beat.current=0;
+    const updated:Command[]=finishRound ? [...moves,"round"] : moves;
+    setMoves(updated);
+    persist(updated,next);
+    setMode(next);
+    if(next==="manual") requestAnimationFrame(()=>controls.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus());
+  }
   function execute(cmd:Command) {
     const next=follow(c,f,cmd);
     if(next===c) return;
@@ -74,9 +99,9 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
     if (typeof cmd==="number" && cmd>=0 && !next.result) {
       requestAnimationFrame(()=>controls.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus({preventScroll:true}));
     }
-    try { localStorage.setItem(key,JSON.stringify({scope,moves:updated})); }
-    catch { setStorage(false); }
-    sound(next.result ?? (cmd==="Laser" ? "laser" : cmd==="Missile" ? "missile" : "move"));
+    beat.current=0;
+    persist(updated,mode);
+    if (cmd!=="round" || next.result) sound(next.result ?? (cmd==="Laser" ? "laser" : cmd==="Missile" ? "missile" : "move"));
   }
   function close(result:Outcome) {
     if(guard.current) return;
@@ -85,8 +110,14 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
     try { localStorage.removeItem(key); } catch { /* No local save */ }
   }
   useEffect(()=>{if(c.result) report.current?.focus()},[c.result]);
+  if(mode!=="manual") return <Cinematic game={game} at={at} c={c} f={f} price={price} saved={storage}
+    initialBeat={beat.current} initialSpeed={playbackSpeed.current}
+    checkpoint={(phase,speed)=>{beat.current=phase;playbackSpeed.current=speed;persist(moves,mode);}}
+    sound={sound} paused={mode==="paused"} change={switchTo} play={execute} close={close}/>;
   return <section className={css.battle} aria-label="Tactical battle">
-    <div className={css.ribbon}><h2>{game.worlds[at].name} orbit</h2><span>Round {c.round-Number(!!c.result)}</span></div>
+    <div className={css.ribbon}><h2>{game.worlds[at].name} orbit</h2><span>Round {c.round-Number(!!c.result)}</span>
+      {!c.result && <button type="button" onClick={()=>switchTo("playing")}>Watch battle</button>}
+    </div>
     <div className={css.theatre}>
       <div>
         <div className={css.ribbon}>
@@ -110,9 +141,9 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
               aria-label={"Move to "+cellLabel(i)}>{cellLabel(i)}</button> :
               label ? <div key={i+1} role="img" aria-label={label+" "+cellLabel(i)}>{contents}</div> : <div key={i+1}/>;
           })}
-          {animate && typeof last==="string" && last!=="auto" &&
+          {animate && typeof last==="string" && last!=="auto" && last!=="round" &&
             <Volley key={"shot"+moves.length} from={previous.pilot} to={previous.foe} arm={last}/>}
-          {animate && last!=="auto" && c.hp<previous.hp &&
+          {animate && last!=="auto" && last!=="round" && c.hp<previous.hp &&
             <Volley key={"return"+moves.length} enemy from={previous.foe} to={c.pilot} arm={previous.round%3===0?"Missile":"Laser"}/>}
         </fieldset>
         <output className={css.log}>{c.log}</output>

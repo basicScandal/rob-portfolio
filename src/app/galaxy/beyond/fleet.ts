@@ -148,12 +148,15 @@ export function move(c:Combat,f:Forces,command:number|Attack):Combat {
   n.guard=bearing(n.foe,c.pilot);
   return n;
 }
+// Spectator mode and Skip both use this same deterministic decision.
+export function automatic(c:Combat,f:Forces) {
+  const [best]=arms.filter(arm=>!shot(c,f,arm).reason).sort((a,b)=>shot(c,f,b).damage-shot(c,f,a).damage);
+  const command=best ?? steps(c,f).sort((a,b)=>distance(a,c.foe)-distance(b,c.foe))[0];
+  const next=c.result ? c : move({...c,shield:bearing(c.pilot,c.foe)},f,command);
+  return {command,next};
+}
 export function auto(c:Combat,f:Forces) {
   let n=c;
-  for (let i=0;i<60 && !n.result;i++) {
-    const [best]=arms.filter(arm=>!shot(n,f,arm).reason).sort((a,b)=>shot(n,f,b).damage-shot(n,f,a).damage);
-    const approach=steps(n,f).sort((a,b)=>distance(a,n.foe)-distance(b,n.foe))[0];
-    n=move({...n,shield:bearing(n.pilot,n.foe)},f,best ?? approach);
-  }
+  for (let i=0;i<60 && !n.result;i++) n=automatic(n,f).next;
   return n;
 }

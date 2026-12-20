@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {auto,buildError,buildMove,engage,fleetPower,forces,move,shot,starter,steps} from "../src/app/galaxy/beyond/fleet.ts";
+import {auto,automatic,buildError,buildMove,engage,fleetPower,forces,move,shot,starter,steps} from "../src/app/galaxy/beyond/fleet.ts";
 
 function game(civ=0,power=5){
   return {civ,alloy:20,ships:[starter(civ)],techs:[],rivals:[{civ:1,power}],worlds:[{owner:1},{owner:1}]};
@@ -63,6 +63,18 @@ test("auto resolves using the current board, with both victories and defeats pos
     assert.equal(move(n,f,"Laser"),n);
     assert.equal(auto(n,f),n);
     assert.deepEqual(n,auto(c,f));
+    let watched=c;
+    while (!watched.result) {
+      assert.ok(watched.round<=60);
+      const {command,next}=automatic(watched,f);
+      assert.equal(next.round,watched.round+1);
+      if(typeof command==="number") assert.ok(steps(watched,f).includes(command));
+      else assert.equal(shot(watched,f,command).reason,"");
+      assert.deepEqual(auto(watched,f),n);
+      watched=next;
+    }
+    assert.deepEqual(watched,n);
+    assert.equal(automatic(watched,f).next,watched);
     endings.add(n.result);
   }
   assert.deepEqual(endings,new Set(["loss","win"]));

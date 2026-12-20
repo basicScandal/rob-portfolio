@@ -11,6 +11,9 @@ import {create,play,reason} from "./engine";
 import {awards,blank,cleanSeed,daily,key,modes,randomSeed,record,restore,type File} from "./records";
 import type {Move} from "./model";
 import {useRadio} from "./useRadio";
+import {Flight} from "./Flight";
+import type {Course} from "./pilot";
+import f from "./flight.module.css";
 import s from "./beyond.module.css";
 
 const navigation=(f:File):Panel=>!f.game?"New game":f.fight!==null?"Battle":f.game.ending?"Report":"Map";
@@ -33,6 +36,8 @@ export function Beyond(){
   const [file,show]=useState(blank);
   const [panel,view]=useState<Panel>("New game");
   const [initial,setup]=useState(defaultSetup);
+  const course=useRef<Course|null>(null);
+  const [chart,setChart]=useState(false);
   const [at,choose]=useState(0);
   const [orri,fromRescue]=useState(false);
   const [intro,pullBack]=useState(false);
@@ -112,15 +117,17 @@ export function Beyond(){
   }
   function launch({mode,seed,civ}:Launch){
     const fresh=create(mode,seed,civ);
+    course.current=null;
     try{localStorage.removeItem("theoradical.beyond.combat.v1");}catch{}
     window.history.replaceState(null,"",location.pathname);
-    save(record(file,fresh));choose(0);open("Map");pullBack(true);build(false);
+    save(record(file,fresh));choose(0);setChart(false);open("Map");pullBack(true);build(false);
     radio.sound("move");
   }
   function act(move:Move){
     if(!game || current.current.game!==game)return;
     const next=play(game,move);
     if(next===game)return;
+    if(panel!=="Map"||chart)course.current=null;
     const f=record(file,next);
     let target=next.position;
     if(move.type==="challenge"){
@@ -141,6 +148,12 @@ export function Beyond(){
       if(document.activeElement===document.body)focus.current?.querySelector<HTMLElement>("aside button:enabled")?.focus({preventScroll:true});
     });
   }
+  function toggleChart(){
+    pullBack(false);setChart(!chart);
+    window.scrollTo({top:0,behavior:"instant"});
+    focus.current?.focus({preventScroll:true});
+  }
+  const flying=panel==="Map"&&!chart;
   const args=game&&{game,act};
   return <main className={s.game+" "+display.variable} onKeyDown={e=>{
     if(panel!=="Map"||!e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.repeat||conflict)return;
@@ -155,21 +168,24 @@ export function Beyond(){
       <nav aria-label="Campaign">
         {panel!==returning && <button type="button" onClick={()=>open(returning)}>← {returning==="New game"?"Start":returning}</button>}
         {panel==="New game" && <button type="button" onClick={()=>open("Records")}>Records</button>}
+        {panel==="Map" && <button type="button" onClick={toggleChart}>{chart?"Fly":"Chart"}</button>}
         {panel==="Map" && <button type="button" onClick={()=>open("New game")}>Menu</button>}
         <Fullscreen/>
         <button type="button" title="Music and effects" aria-label={radio.unavailable?"Sound unavailable":"Music and effects"} disabled={radio.unavailable}
           aria-pressed={radio.enabled} onClick={radio.toggle}>{radio.enabled?<Volume2 size={18}/>:<VolumeX size={18}/>}</button>
       </nav>
     </header>
-    {warning && <p role="alert" className={s.notice}>{warning}</p>}
-    {note && <output className={s.notice}>{note}</output>}
+    {!flying && warning && <p role="alert" className={s.notice}>{warning}</p>}
+    {!flying && note && <output className={s.notice}>{note}</output>}
     <noscript>Enable JavaScript to play, or <a href="/">return to Rob’s profile</a>.</noscript>
-    <div ref={focus} tabIndex={-1} className={panel==="Map"?s.board:panel==="New game"?s.entry:s.page}>
+    <div ref={focus} tabIndex={-1} className={flying||panel==="Battle"?f.screen:panel==="Map"?s.board:panel==="New game"?s.entry:s.page}>
       {conflict?<p>This campaign changed in another tab. <a href="/beyond">Reload the saved galaxy</a></p>:<>
         {panel==="New game" && <Departure key={ready?"active":"boot"} initial={initial} last={game} ready={ready} launch={launch} orri={orri} resume={()=>open(returning)}/>}
         {panel==="Records" && <Archive archive={file.archive}/>}
         {game && args && <>
-          {panel==="Map" && <Bridge {...args} echo={echo} open={open} at={at} choose={choose} intro={intro} building={building}/>}
+          {flying && <Flight {...args} position={course} open={open} at={at} choose={choose} intro={intro} building={building}
+            notice={warning||note} chart={toggleChart} sound={radio.sound}/>}
+          {panel==="Map" && chart && <Bridge {...args} echo={echo} open={open} at={at} choose={i=>{course.current=null;choose(i);}} intro={intro} building={building}/>}
           {panel==="Log" && <Log game={game}/>}
           {panel==="Diplomacy" && <Embassy {...args} at={at}/>}
           {panel==="Research" && <Laboratory {...args}/>}
