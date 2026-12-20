@@ -7,7 +7,7 @@ import {Chart,spectrum} from "./Chart";
 import type {Game,Move} from "./model";
 import s from "./beyond.module.css";
 
-export type Panel="Map"|"Research"|"Shipyard"|"Diplomacy"|"Log"|"Battle"|"Records"|"New game"|"Report";
+export type Panel="Map"|"Research"|"Shipyard"|"Diplomacy"|"Log"|"Battle"|"Records"|"New game"|"Report"|"Signals";
 type Cmd={game:Game;act:(m:Move)=>void};
 const pages=["/","/about","/projects","/hackathons","/talks","/blog","/contact"];
 const destinations=["Profile","About","Projects","Hackathons","Talks","Writing","Contact"];
@@ -38,7 +38,7 @@ export function Bridge({game:g,act,at,choose,open,intro,building,echo}:Cmd&{
     <div className={s.bridge}>
       <section className={s.sector} aria-label="Star chart">
         <Chart game={g} at={at} dispatch={i=>act({type:"scout",at:i})} echo={echo} choose={e?undefined:choose} intro={intro}/>
-        <div className={s.transmission}><span>COMMS</span><output>{g.turn===1?"Tap a star or drag your ship to scout · 1 turn. Arrows preview, Enter flies.":g.log.at(-1)}</output><button type="button" aria-keyshortcuts="Shift+L" title="Shift + L" onClick={()=>open("Log")}>Log</button></div>
+        <div className={s.transmission}><span>COMMS</span><output>{g.turn===1?"Tap a star or drag your ship to scout · 1 turn. Arrows preview, Enter flies.":g.log.at(-1)}</output>{g.voyage&&!e&&<button type="button" onClick={()=>open("Signals")}>Signals</button>}<button type="button" aria-keyshortcuts="Shift+L" title="Shift + L" onClick={()=>open("Log")}>Log</button></div>
       </section>
       <aside className={s.console} aria-label="Orders">
         {e ? <>

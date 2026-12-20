@@ -5,19 +5,22 @@ import { buildError } from "./fleet.ts";
 import { discoveries, discoveryScore, recover, recoveryError } from "./discoveries.ts";
 import { shuffled, snapshot } from "./stellar.ts";
 
+import {crewError,recruit,veterans} from "./crew.ts";
+import {advanceVoyage,commerce,finish,metrics,mission,missionError,resolveDuel,broadcast} from "./voyage.ts";
 export { create } from "./stellar.ts";
 
 const cost=(g:Game)=>g.techs.includes("Planet Seeding") ? 0 : g.civ===0 ? 4 : 6;
 const ready=(g:Game,t:Tech)=>!g.techs.includes(t.name)&&(!t.needs||g.techs.includes(t.needs));
 
 export function objective(g:Game) {
+  if(g.voyage&&g.voyage.goal!=="Classic")return metrics(g).progress[1];
   if (!g.limit) return "Explore freely. No turn limit.";
   if (g.mode==="Dominion") return "Reach "+g.target+" points by turn "+g.limit+".";
   return "Reach "+g.target+" points or ally with all three rivals by turn "+g.limit+".";
 }
 
 export function income(g:Game) {
-  let alloy=1;
+  let alloy=1+commerce(g);
   let data=1+g.rivals.filter(r=>r.allied).length;
   if (g.techs.includes("Plasma Beam")) alloy+=3;
   if (g.techs.includes("Mass Driver")) alloy+=4;
@@ -33,18 +36,22 @@ export function income(g:Game) {
 export function reason(g:Game,m:Move):string {
   if (g.ending) return "Campaign complete.";
   if (!m || typeof m!=="object") return "Unknown order.";
+  if(g.voyage?.duel)return m.type==="battle"&&m.at===0&&["win","loss","retreat"].includes(m.result)?"":"Finish the battle first.";
   if (m.type==="answer") return g.event && Number.isInteger(m.choice) && g.event.choices[m.choice] ? "" : "No such reply.";
   if (g.event) return "Answer the transmission first.";
   if (["scout","settle","terraform","battle"].includes(m.type)
-    && (!("at" in m)||!Number.isInteger(m.at)||!g.worlds[m.at])) return "Unknown system.";
+    && (!("at" in m)||!Number.isInteger(m.at)||!g.worlds[m.at]||g.worlds[m.at].dark)) return "Unknown system.";
   const metal=(n:number)=>g.alloy<n ? "Need "+(n-g.alloy)+" more alloy." : "";
   const data=(n:number)=>g.data<n ? "Need "+(n-g.data)+" more data." : "";
   switch(m.type) {
+    case "crew": return crewError(g,m);
+    case "mission": return missionError(g,m.order);
     case "recover": return recoveryError(g,m.id);
     case "wait": return "";
     case "scout": return g.worlds[m.at].seen ? "Already charted." : "";
     case "settle": {
       const w=g.worlds[m.at];
+      if (g.voyage?.haven===m.at&&!g.voyage.artifacts.includes("Star key"))return "Defeat Guardian in Signals.";
       if (!w.seen) return "Survey this world first.";
       if (w.owner!==-1) return "Already settled.";
       return metal(cost(g));
@@ -91,6 +98,8 @@ export function reason(g:Game,m:Move):string {
 export function describe(g:Game,m:Move):string {
   switch(m.type) {
     case "recover": return recoveryError(g,m.id)||discoveries(g)[m.id].reward;
+    case "mission":return m.order;
+    case "crew":return "3 alloy · 1 turn";
     case "wait": return "1 turn";
     case "scout": return g.techs.includes("Warp Gates") ? "Chart up to two stars" : "Chart a star";
     case "settle": return cost(g)+" alloy · +5 points";
@@ -191,7 +200,9 @@ function execute(g:Game,m:Exclude<Move,{type:"recover"}>) {
       else g.ships=g.ships.map(s=>s.id===m.replace ? {...m.ship} : s);
       g.log.push(m.ship.name+(m.replace===undefined ? " launched." : " refitted."));
       break;
-    case "battle": battle(g,m); break;
+    case "crew":recruit(g,m);break;
+    case "mission":break;
+    case "battle": if(g.voyage?.duel)resolveDuel(g,m);else battle(g,m);break;
     case "answer": break;
     default: diplomacy(g,m);
   }
@@ -201,6 +212,7 @@ function conclude(g:Game,spentTurn:boolean) {
   const allies=g.rivals.filter(r=>r.allied).length;
   const colonies=g.worlds.filter(w=>w.owner===g.civ).length;
   g.score=g.worlds.filter(w=>w.seen).length+colonies*5+g.techs.length*4+allies*8+discoveryScore(g);
+  if(g.voyage&&finish(g,spentTurn))return;
   if (!g.limit) return;
   const union=g.mode!=="Dominion"&&allies===3;
   g.won=union||g.score>=g.target;
@@ -214,16 +226,31 @@ function conclude(g:Game,spentTurn:boolean) {
 export function play(original:Game,m:Move):Game {
   if (reason(original,m)) return original;
   const g=structuredClone(original);
-  if (m.type==="recover") {
+  if(m.type==="mission"){
+    mission(g,m.order);
+    if(!g.voyage?.duel)conclude(g,false);
+  }else if (m.type==="recover") {
     recover(g,m.id);
+    if(g.voyage){
+      const v=g.voyage;
+      if(m.id===2&&v.rescue==="open"){
+        v.rescue="saved";g.data+=3;v.artifacts.push("Ibis flight recorder");
+        g.log.push("Ibis safe · +3 bonus data. The pilot heard the stars fall silent.");
+      }
+      if(m.id===1)v.artifacts.push("Glass astrolabe");
+    }
     conclude(g,false);
   } else if (m.type==="answer") {
     if (g.event?.civ!==undefined) reply(g,g.event.civ,m.choice);
-    else answer(g,m.choice);
+    else if(g.event?.choices[0]?.startsWith("Decode the transmission")){
+      if(m.choice===0)g.data+=5;else g.alloy+=6;
+      g.log.push(g.event.choices[m.choice]);
+    }else answer(g,m.choice);
     g.event=null;
   } else {
     const earnings=income(g);
     execute(g,m);
+    veterans(g,original,m);
     g.alloy+=earnings.alloy;
     g.data+=earnings.data;
     advance(g);
@@ -232,13 +259,16 @@ export function play(original:Game,m:Move):Game {
       const rapid=world.owner===g.civ&&g.techs.includes("Pollen Cloud");
       if (rapid||g.turn%3===0) world.population=Math.min(8,world.population+1);
     }
+    if(g.voyage)advanceVoyage(g,m);
     g.frames.push(snapshot(g));
     g.frames=g.frames.slice(-64);
     conclude(g,true);
     if (!g.ending) {
       const first=m.type==="scout" && g.rivals.find(r=>r.civ===g.worlds[m.at].owner &&
         !original.worlds.some(w=>w.owner===r.civ && w.seen));
-      if (first) g.event=greeting(first);
+      const alert=broadcast(g);
+      if(alert)g.event=alert;
+      else if (first) g.event=greeting(first);
       else if (g.turn%4===3) {
         const deck=shuffled(g.seed+"stories",stories.map((_,i)=>i));
         g.event=transmission(deck[Math.floor(g.turn/4)%deck.length]);

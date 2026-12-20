@@ -1,9 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {advance,bounds,closest,coordinates,depart,distance,nextSignal,park,resume,waypoint} from "../src/app/galaxy/beyond/pilot.ts";
+import {advance,assist,burn,gameStick,bounds,closest,coordinates,depart,distance,nextSignal,park,resume,waypoint} from "../src/app/galaxy/beyond/pilot.ts";
 import {create} from "../src/app/galaxy/beyond/stellar.ts";
 
 const neutral={x:0,y:0};
+
+test("afterburners drain and cool independently of frame rate",()=>{
+  for(const fps of [20,60,144]){
+    const p=depart(neutral);
+    for(let i=0;i<fps*2;i++)burn(p,true,1/fps);
+    assert.equal(p.hot,true);
+    assert.equal(burn(p,true,1/fps),false);
+    for(let i=0;i<fps*4;i++)burn(p,false,1/fps);
+    assert.equal(p.fuel,1);
+    assert.equal(burn(p,true,1/fps),true);
+    assert.equal(park(p).fuel,undefined);
+  }
+});
+
+test("gravity assists skimming a planet without accelerating a direct approach",()=>{
+  const up={x:0,y:1},side={x:130,y:0};
+  assert.ok(assist(neutral,up,side)>1.5);
+  assert.equal(assist(neutral,{x:1,y:0},side),1);
+  assert.equal(assist(neutral,up,{x:0,y:0}),1);
+  assert.equal(assist(neutral,up,{x:230,y:0}),1);
+  assert.equal(assist(neutral,neutral,side),1);
+});
+
+test("analog helm ignores stick drift and caps diagonals",()=>{
+  assert.deepEqual(gameStick(.1,-.1),neutral);
+  assert.ok(Math.abs(gameStick(.6,0).x-.5)<1e-6);
+  const stick=gameStick(-1,1);
+  assert.ok(Math.abs(Math.hypot(stick.x,stick.y)-1)<1e-6);
+});
 
 test("autopilot arrives exactly once at every system, at high and low frame rates",()=>{
   for(const mode of ["Frontier","Sandbox","Daily","Dominion"]){

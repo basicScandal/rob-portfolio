@@ -26,6 +26,11 @@ export function sector(g:Game,stars:Point[]){
   const yard=take(stars[0]),salvage=take(start);
   const gate=take(start),exit=take(gate,true);
   const slots=[salvage,take(),take(),take(),gate,exit];
+  // A shifting far gate changes return routes without moving any loot.
+  if(g.voyage&&Math.floor((g.turn-1)/4)%2&&pool.length){
+    const alternate=pool.filter(p=>distance(p,gate)>780&&pool.slice(0,5).every(rock=>distance(rock,p)>224));
+    if(alternate.length)slots[5]=alternate[0];
+  }
   const contacts:Contact[]=discoveries(g).flatMap((site,id)=>site.claimed?[]:[
     {...site,home:slots[id],id,civ:g.civ}
   ]);

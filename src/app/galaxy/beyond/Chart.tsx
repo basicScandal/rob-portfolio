@@ -56,6 +56,8 @@ export function Chart({game,at,choose,intro,frame,dispatch,echo}:{
         const dot=<>{hidden?<i aria-hidden="true"/>:<Image unoptimized alt="" src={mineral(w.kind)} width="100" height="100"/>}
           <span>{owner>=0 && <b>{owner===civ?"◆":civilizations[owner][1][0]} </b>}{title}</span>
           {echo&&current===w&&<Arrival key={echo} text={echo}/>}</>;
+        if(owner===-3)return <div key={w.name} style={style} className={s.star}>×</div>;
+        if(w.dark&&!frame)return <button type="button" disabled key={w.name} className={s.star} style={style} aria-label={w.name+" extinguished"}>×</button>;
         return choose?<button type="button" className={s.star} key={w.name} data-star="" style={style} aria-pressed={i===at}
             aria-label={title+", "+info} title={hidden?signal+" · Scout for 1 turn":title+" · "+info}
             onClick={()=>hidden&&dispatch?dispatch(i):choose(i)} onKeyDown={e=>{

@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
+import {Crew} from "./Crew.tsx";
 import {Vessel} from "./Art";
 import {buildMove, buildError, designOK, fleetPower, locked, parts, spec, starter, systems} from "./fleet.ts";
 import type {Blueprint, Game, Move} from "./model";
@@ -10,7 +11,7 @@ export {Battle} from "./Battle";
 
 const slot = "theoradical.beyond.designs.v1";
 const notes:Record<string,string>={
-  Scout:"Light chassis", Frigate:"Reinforced hull", Cruiser:"Heavy chassis",
+  Scout:"Light chassis", Frigate:"Reinforced hull", Cruiser:"Heavy chassis", Corsair:"Frigate with +1 missile and −1 hull",
   Laser:"Standard battery", "Plasma Lance":"+2 damage, +1 range",
   "Missile rack":"+2 missiles", "Fighter bay":"+3 fighter damage",
   Arc:"Blocks 1 damage", Phase:"Blocks 3 damage",
@@ -24,6 +25,7 @@ function pattern(d:Blueprint):Blueprint {
 }
 
 export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;paints:string[]}) {
+  const [crew,showCrew]=useState(false);
   const [draft,setDraft]=useState<Blueprint>(()=>({...pattern(starter(0)),name:"Nightfall"}));
   const [replace,setReplace]=useState<number>();
   const [designs,setDesigns]=useState<Blueprint[]>([]);
@@ -61,7 +63,15 @@ export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;pain
       <h2>Shipyard</h2>
       <span>{game.ships.length} in service · {game.alloy} alloy</span>
     </div>
-    <div className={css.columns}>
+    <div className={css.sections}>
+      <button type="button" aria-pressed={!crew} onClick={()=>showCrew(false)}>Build &amp; refit</button>
+      <button type="button" aria-pressed={crew} onClick={()=>showCrew(true)}>Captains &amp; crew{game.ships.some(v=>v.damage)?" · Repairs":""}</button>
+    </div>
+    {crew?<Crew game={game} act={act} refit={vessel=>{
+      setReplace(vessel.id);
+      edit(pattern(vessel));
+      showCrew(false);
+    }}/>:<div className={css.columns}>
       <div>
         <label className={css.row}>Order
           <select value={replace ?? ""} onChange={e=>{
@@ -70,7 +80,7 @@ export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;pain
             edit(vessel ? pattern(vessel) : {...draft,name:"Nightfall"});
           }}>
             <option value="">Build new ship</option>
-            {game.ships.map(s=><option key={s.id} value={s.id}>Retrofit {s.name} #{s.id} · {s.power} power</option>)}
+            {game.ships.map(s=><option key={s.id} value={s.id}>Retrofit {s.name} · {s===game.ships[0]?"Flagship":s.hull} · {s.power} power</option>)}
           </select>
         </label>
         <div className={css.bay}>
@@ -84,7 +94,7 @@ export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;pain
           </div>
         </div>
         <div className={css.ribbon}><span>Fleet power</span><b>{fleetPower(game)} → {projected}</b></div>
-        <p>Each upgrade applies to the formation. Matching upgrades don’t stack. A retrofit returns half the old hull’s cost toward the order.</p>
+        <p>{ship?"Refitting repairs this ship and keeps its captain, XP and rare weapon. Half the old hull’s cost goes toward the new one.":"Choose Retrofit to rename and customize your flagship. Each upgrade applies once per fleet."}</p>
         {designs.length>0 && <label className={css.row}>Load design
           <select value="" onChange={e=>{
             const choice=designs.find(d=>d.name===e.target.value);
@@ -101,7 +111,7 @@ export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;pain
         {systems.map(k=><label key={k} className={css.row}>{k[0].toUpperCase()+k.slice(1)}
           <select value={draft[k]} onChange={e=>edit({...draft,[k]:e.target.value})}>
             {parts[k].map(value=>{
-              const need=locked(value,game.techs);
+              const need=locked(value,game.techs,game.unlocked);
               return <option key={value} disabled={!!need} value={value}>{value}{need ? " · Needs "+need : ""}</option>;
             })}
           </select>
@@ -122,6 +132,6 @@ export function Shipyard({game,act,paints}:{game:Game;act:(move:Move)=>void;pain
           }}>{replace ? "Retrofit" : "Build"} · {order.cost} alloy · 1 turn</button>
         </div>
       </div>
-    </div>
+    </div>}
   </section>;
 }

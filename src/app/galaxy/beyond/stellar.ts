@@ -86,12 +86,12 @@ function treeFor(seed:string):Tech[] {
 }
 
 export function snapshot(g:Game) {
-  return g.worlds.map(w=>w.seen ? w.owner : -2);
+  return g.worlds.map(w=>w.dark?-3:w.seen ? w.owner : -2);
 }
 
 export function create(mode:Mode,seed:string,civ:number):Game {
   const [count,limit,target] = {
-    Daily:[12,14,36], Frontier:[16,24,54], Dominion:[24,42,95], Sandbox:[24,0,0],
+    "The Silence":[16,18,0], Weekly:[16,22,54], Daily:[12,14,36], Frontier:[16,24,54], Dominion:[24,42,95], Sandbox:[24,0,0],
   }[mode];
   const worlds=galaxies(seed,count);
   worlds[0].owner=civ;

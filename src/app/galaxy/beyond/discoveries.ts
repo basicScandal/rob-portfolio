@@ -30,7 +30,7 @@ function sites(g:Game):Site[] {
   return [
     {kind:"salvage",title:"Salvage field",alloy:5},
     {kind:"ruin",title:"Ancient ruins",...(tech?{technology:tech.name}:{data:8})},
-    {kind:"rescue",title:"Distress call",data:5},
+    {kind:"rescue",title:g.voyage?.rescue==="lost"?"Abandoned beacon":"Distress call",data:5},
     {kind:"wreck",title:"Derelict scout",...(g.ships.length<5?{ship:"Wayfarer"}:{alloy:4})},
     {kind:"gate",title:"Wormhole A"},
     {kind:"gate",title:"Wormhole B"},
@@ -62,6 +62,6 @@ export function recover(g:Game,id:number) {
   g.data+=site.data??0;
   if(site.technology)g.techs.push(site.technology);
   if(site.ship)g.ships.push(buildMove(g,{...starter(0),name:site.ship}).ship);
-  const action=site.kind==="rescue"?"Crew rescued":site.title;
+  const action=site.kind==="rescue"&&g.voyage?.rescue!=="lost"?"Crew rescued":site.title;
   g.log.push(action+" · "+reward(site));
 }

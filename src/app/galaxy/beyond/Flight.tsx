@@ -6,6 +6,7 @@ import {Ambassador,Landscape,Vessel} from "./Art";
 import {spectrum} from "./Chart";
 import {drive,type FlightApi} from "./drive";
 import {describe,income,objective,reason} from "./engine";
+import {Front,Dispatch} from "./Front";
 import {Orbit} from "./Orbit";
 import {DriftArt} from "./DriftArt";
 import {sector,type Contact} from "./routes";
@@ -32,7 +33,7 @@ function approachLabel(site:Contact|undefined,g:Game,w:World,inRange:boolean){
     case "gate":return "Jump";
     case "yard":return "Dock";
     case "patrol":return g.worlds[site.id].seen?"Intercept":"Scout · 1 turn";
-    case "rescue":return "Rescue crew";
+    case "rescue":return g.voyage?.rescue==="lost"?"Recover":"Rescue crew";
     case undefined:return !w.seen?"Scout · 1 turn":inRange?"Enter orbit":"Fly to planet";
     default:return "Recover";
   }
@@ -42,7 +43,7 @@ function Instruments({game:g}:{game:Game}){
   const gain=income(g);
   return <div className={f.status}>
     <div><small>{g.mode} · {g.seed}</small><p>{objective(g)}</p></div>
-    <p className={f.goal}>{!g.limit?"Sandbox · Explore freely":g.mode==="Dominion"?"Reach "+g.target+" points by turn "+g.limit:g.target+" points or 3 alliances · "+g.rivals.filter(r=>r.allied).length+" signed"}</p>
+    <p className={f.goal}>{g.voyage&&g.voyage.goal!=="Classic"?objective(g):!g.limit?"Sandbox · Explore freely":g.mode==="Dominion"?"Reach "+g.target+" points by turn "+g.limit:g.target+" points or 3 alliances · "+g.rivals.filter(r=>r.allied).length+" signed"}</p>
     <dl>
       <div><dt>Turn</dt><dd>{g.turn}{!!g.limit&&<small> / {g.limit}</small>}</dd></div>
       <div><dt>Score</dt><dd>{g.score}{!!g.target&&<small> / {g.target}</small>}</dd></div>
@@ -71,6 +72,12 @@ function Approach({game:g,at,act,open,building,sound,leave}:Props&{leave:()=>voi
   const w=g.worlds[at];
   const [view,change]=useState<"arriving"|"surface"|"orbit">("arriving");
   const surface=view==="surface";
+  const [diving,reveal]=useState(true);
+  useEffect(()=>{
+    if(!surface){reveal(true);return;}
+    const timer=setTimeout(()=>reveal(false),matchMedia("(prefers-reduced-motion: reduce)").matches?0:760);
+    return ()=>clearTimeout(timer);
+  },[surface]);
   const node=useRef<HTMLDivElement>(null);
   const rival=g.rivals.find(r=>r.civ===w.owner);
   const move:Move=w.owner===-1?{type:"settle",at}:{type:"terraform",at};
@@ -97,23 +104,37 @@ function Approach({game:g,at,act,open,building,sound,leave}:Props&{leave:()=>voi
       if(wheel>70)back();
       if(wheel< -70)change("surface");
     }
+    let spread=0;
+    const pinch=(e:TouchEvent)=>{
+      if(e.touches.length!==2){spread=0;return;}
+      const [a,b]=Array.from(e.touches);
+      const width=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      if(!spread)spread=width;
+      if(spread>0&&Math.abs(width-spread)>42){
+        if(width<spread)back();else change("surface");
+        spread=-1;
+      }
+    };
+    root.addEventListener("touchstart",pinch,{passive:true});
+    root.addEventListener("touchmove",pinch,{passive:true});
     window.addEventListener("keydown",key);
     root.addEventListener("wheel",scroll,{passive:false});
-    return ()=>{window.removeEventListener("keydown",key);root.removeEventListener("wheel",scroll);};
+    return ()=>{window.removeEventListener("keydown",key);root.removeEventListener("wheel",scroll);root.removeEventListener("touchstart",pinch);root.removeEventListener("touchmove",pinch);};
   },[surface]);
   function execute(){
     if(why)return;
     act(move);change("surface");
   }
   return <div ref={node} tabIndex={-1} className={f.orbit} data-view={surface?"surface":"orbit"}>
-    {surface?<div className={f.land}>
+    {(!surface||diving)&&<div className={f.globe} data-arriving={view==="arriving"}><Orbit world={w} civ={g.civ} ships={g.ships} building={building}/></div>}
+    {surface&&<div className={f.land}>
       <Landscape kind={w.kind} civ={Math.max(0,w.owner)} population={w.population} terraformed={w.terraformed} building={building}/>
-    </div>:<div className={f.globe} data-arriving={view==="arriving"}><Orbit world={w} civ={g.civ} ships={g.ships} building={building}/></div>}
+    </div>}
     <button type="button" className={f.back} onClick={leave}><ChevronLeft size={17}/> Fly out</button>
     <button type="button" className={f.descend} aria-label={surface?"Return to orbit":"Descend to surface"}
       onClick={()=>surface?change("orbit"):land()}/>
     <div className={f.location}>
-      <small style={{color:color(w)}}>{surface?"Surface":"In orbit"} · {w.owner<0?"Unclaimed":civilizations[w.owner][0]}</small>
+      <small style={{color:color(w)}}>{surface?"Surface":"In orbit"} · {w.owner<0?"Unclaimed":w.owner===g.civ&&g.voyage?.charter?(g.civ===0?"Orri":"Ashborn"):civilizations[w.owner][0]}</small>
       <h2>{w.name}</h2>
       <p>{w.terraformed?"Terraformed":w.feature} · {w.population?"Population "+w.population:"Uninhabited"} · +{w.alloy+Number(w.population>=4)} alloy · +{w.data+Number(w.population>=6)} data</p>
       {rival&&<p>{rival.allied?"Ally":"Rival"} · {rival.power} power · {rival.trust} trust</p>}
@@ -166,6 +187,7 @@ export function Flight(props:Props){
     if(contact){
       if(contact.kind==="gate"){
         sound("move");
+        if(g.voyage&&!g.voyage.gate)act({type:"mission",order:"transit"});
         report(contact.title+" → Wormhole "+(contact.id===4?"B":"A")+" · Transit complete");
         return;
       }
@@ -200,7 +222,7 @@ export function Flight(props:Props){
     zoom(true);
   });
   const effect=useEffectEvent((cue:string)=>sound(cue));
-  const orbit=close&&g.worlds[at].seen;
+  const orbit=close&&g.worlds[at].seen&&!g.worlds[at].dark;
   useLayoutEffect(()=>{
     const root=field.current;
     if(!root||blocked||orbit)return;
@@ -215,10 +237,10 @@ export function Flight(props:Props){
     position.current=depart(coords[at]);
     sound("move");zoom(false);
   };
-  const prompt=orbit?"Tap the landscape or planet to switch views.":g.mode==="Sandbox"?
-    "Tap space or drag to fly · Scout a fleet for 1 turn":"Tap space or drag to fly · Loot is free · Scout for 1 turn";
-  const guidance=info.free?"Tap a new point to redirect · Steer to take control":info.preview>=0?"Preview only · Choose Scout to spend 1 turn":"";
-  const update=(!orbit&&!blocked&&guidance)||passage||props.notice||(g.turn>1?g.log.at(-1):prompt);
+  const prompt=orbit?"Tap the landscape or planet to switch views.":"Drag to steer · Double-tap space to boost · Hold stars to preview";
+  const guidance=info.free?"Tap a new point to redirect · Steer to take control":info.preview>=0?"Preview · "+(action==="Scout · 1 turn"?"Scout costs 1 turn":"Approach for free")+" · Steer to clear":"";
+  const bulletin=g.voyage&&(g.turn===1||g.log.slice(-2).includes(g.voyage.news))?g.voyage.news:"";
+  const update=(!orbit&&!blocked&&guidance)||passage||props.notice||(!orbit&&bulletin)||(g.turn>1?g.log.at(-1):prompt);
   return <section className={f.space} style={orbit?origin:undefined} aria-label="Flight deck">
     <Instruments game={g}/>
     {blocked?<Transmission game={g} act={m=>{
@@ -228,6 +250,8 @@ export function Flight(props:Props){
       <section className={f.field} ref={field} tabIndex={-1} aria-label="Fly with arrows or WASD. N previews a star, E approaches, Escape stops." data-intro={intro}>
         <div data-sky="" className={f.sky}/>
         <div data-dust="" className={f.dust}/>
+        <Front game={g} act={act} open={open}/>
+        <div data-pulse="" className={f.pulse} aria-hidden="true"/>
         {lanes.traffic.map(t=><div aria-hidden="true" data-traffic={t.kind} key={t.kind+t.to.x+"-"+t.to.y} className={f.ambient}>
           <DriftArt kind={t.kind} civ={t.civ}/>
         </div>)}
@@ -238,12 +262,12 @@ export function Flight(props:Props){
         </button>)}
         {g.worlds.map((p,i)=><button type="button" key={p.name} className={f.body}
           aria-label={(p.seen?"Enter orbit around "+p.name:"Scout "+title(p,i)+" · 1 turn · "+spectrum(p)[0])+(patrol(g,p)?" · Fleet detected":"")}
-          data-colony={p.seen&&p.owner>=0} style={{"--tint":color(p)} as CSSProperties} data-system={i} data-seen={p.seen} onClick={()=>api.current?.fly(i)}>
+          data-dark={!!p.dark} data-threat={p.owner>=0&&p.owner!==g.civ} data-colony={p.seen&&p.owner>=0} style={{"--tint":color(p)} as CSSProperties} data-system={i} data-seen={p.seen} onClick={()=>api.current?.fly(i)}>
           {p.seen?<Image src={"/first-light/"+(systems[p.terraformed?0:p.kind]??"home")+".png"} alt="" unoptimized width={200} height={200} draggable={false}/>:<i/>}
           <span>{patrol(g,p)&&!p.seen?"Fleet · ":null}{p.seen&&p.owner>=0?(p.owner===g.civ?"◆ ":civilizations[p.owner][1]+" · "):""}{title(p,i)}</span>
         </button>)}
-        <div className={f.ship} aria-hidden="true" data-vessel="">
-          {g.ships.slice(0,4).map(v=><div key={v.id}><Vessel civ={g.civ} hull={v.hull} paint={v.paint}/></div>)}
+        <div className={f.ship} aria-hidden="true" data-vessel="" style={{"--trail":g.ships[0].paint||colors[g.civ]} as CSSProperties}>
+          {g.ships.slice(0,5).map(v=><div key={v.id}><Vessel civ={g.civ} hull={v.hull} paint={v.paint}/></div>)}
         </div>
         {prize&&<div key={prize} className={f.prize} aria-hidden="true">{prize}</div>}
         <div data-waypoint="" className={f.waypoint} hidden aria-hidden="true"/>
@@ -252,15 +276,17 @@ export function Flight(props:Props){
       </section>
       <div data-hud="" className={f.radar}>
         <button type="button" onClick={chart} aria-label="Star chart">
-          {g.worlds.map((p,i)=><i data-preview={info.preview===i} key={p.name} data-fleet={patrol(g,p)} style={{...jet(p.x,p.y),background:color(p)}}/>)}
-          {lanes.contacts.filter(c=>c.kind!=="patrol"&&c.kind!=="gate").map(c=><i key={c.kind+c.id} data-pip={c.kind}
+          {g.worlds.map((p,i)=>!p.dark&&<i data-threat={p.owner>=0&&p.owner!==g.civ} data-preview={info.preview===i} key={p.name} data-fleet={patrol(g,p)} style={{...jet(p.x,p.y),background:color(p)}}/>)}
+          {lanes.contacts.filter(c=>c.kind!=="patrol").map(c=><i key={c.kind+c.id} data-pip={c.kind}
             style={jet(c.home.x/span.x*100,c.home.y/span.y*100)}/>)}
           <div data-locator=""><b/></div>
         </button>
         <small>Chart · <span data-speed="">0</span> km/s</small>
+        <div className={f.engine} aria-hidden="true"><b>Boost</b><span><i data-fuel=""/></span></div>
       </div>
       <div data-hud="" className={f.scale}>
-        {((g.recovered?.length??0)<4)&&<button type="button" className={f.find} aria-keyshortcuts="F" onClick={()=>api.current?.find()}>Find loot</button>}
+        <button type="button" className={f.scan} aria-keyshortcuts="Q" title="Pulse scanner · Q" onClick={()=>api.current?.scan()}>Scan</button>
+        {lanes.contacts.some(c=>!["patrol","gate","yard"].includes(c.kind))&&<button type="button" className={f.find} aria-label="Find loot" aria-keyshortcuts="F" onClick={()=>api.current?.find()}><span>Find </span>loot</button>}
         <button type="button" aria-label="Zoom in" onClick={()=>api.current?.zoom(1.4)}><Plus size={18}/></button>
         <button type="button" aria-label="Zoom out" onClick={()=>api.current?.zoom(.72)}><Minus size={18}/></button>
       </div>
@@ -272,16 +298,21 @@ export function Flight(props:Props){
             onClick={()=>traveling?api.current?.cancel():api.current?.fly(selected)}>
             <span key={action}>{action}</span>
           </button>
-          {g.worlds.some(p=>!p.seen)&&<button type="button" aria-keyshortcuts="N"
+          {g.worlds.some(p=>!p.seen&&!p.dark)&&<button type="button" aria-keyshortcuts="N"
             title="Preview unexplored stars, nearest first" onClick={()=>api.current?.next()}>Next star</button>}
         </div>
       </div>
-      <div data-hud="" className={f.tips}><b>WASD / arrows</b> steer · <b>B</b> boost<br/><b>N</b> next star · <b>E</b> approach<br/><b>F</b> find loot · <b>Esc</b> stop</div>
+      <div data-hud="" className={f.tips}><b>WASD</b> steer · <b>Shift</b> boost<br/><b>N</b> next star · <b>E</b> approach<br/><b>Q</b> scan · <b>F</b> loot · <b>Esc</b> stop</div>
     </>}
     <nav className={f.bar} aria-label="Empire">
-      <output><span key={update}>{update}</span></output>
+      {!blocked&&!orbit&&<output data-scan-result="" hidden/>}
+      <output><span key={update}>{update===prompt&&!orbit?<><span className={f.touch}>{prompt}</span><span className={f.mouse}>Click space to fly · Right-click to preview · Scout for 1 turn</span></>:update}</span></output>
       {(["Research","Shipyard","Diplomacy","Log"] as const).map(name=><button type="button" disabled={blocked&&name!=="Log"}
         key={name} onClick={()=>open(name)}>{name}</button>)}
     </nav>
+    {!blocked&&!orbit&&<Dispatch game={g} act={act} open={open} rescue={()=>{
+      const i=lanes.contacts.findIndex(c=>c.kind==="rescue");
+      if(i>=0)api.current?.fly(i+coords.length);
+    }}/>}
   </section>;
 }
