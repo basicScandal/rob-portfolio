@@ -31,22 +31,59 @@ export const lanes: [SystemId, SystemId][] = [
   ["hackathons","writing"], ["writing","contact"], ["talks","contact"],
 ];
 export type Focus = "Industry" | "Research";
-export type Order = "scout" | "settle" | "produce" | "decode" | "shelter" | "escort" | "guide";
+export type Order = "scout" | "settle" | "produce" | "decode" | "shelter" | "escort" | "guide" | "tune" | "salvage";
 export const endings = {
   shelter: ["A sky shared", "Across three worlds, landing lights blink on. The Orri fold their sails into roofs. Tonight, every settlement has two names."],
   escort: ["The long convoy", "Your shipyards launch an escort. Nine silver sails cross the storm in its wake. Years later, a little ship returns carrying a map of the far shore."],
   guide: ["A line of light", "Your researchers send a path through the storm. One by one the sails vanish into the blue. A tenth light stays behind, keeping the channel open."],
   lost: ["After the static", "The ion storm closes over Beacon. Your receivers pick up one last fragment of music, then silence. Next time, leave a turn for your reply."],
 };
-export type Step = { target: SystemId; order: Order; focus: Focus };
+export type Step = { target: SystemId; order: Order; focus: Focus; tiles?: number[] };
 export type Flight = {
   metal: number; data: number; surveyed: SystemId[]; colonies: SystemId[];
-  decoded: boolean; ending: keyof typeof endings | null;
+  decoded: boolean; tuned: boolean; ending: keyof typeof endings | null;
   history: Step[]; log: string[];
 };
 export function begin(): Flight {
   return { metal: 3, data: 0, surveyed: [], colonies: ["home"], decoded: false,
-    ending: null, history: [], log: ["A repeating pulse. Nine turns until the storm cuts us off."] };
+    tuned: false, ending: null, history: [], log: ["Pick a planet, then send a scout. The storm hits after turn 9."] };
+}
+
+export const turnsUsed = (g: Flight) => g.history.length - Number(g.tuned);
+export const canTune = (g: Flight) => !g.ending && !g.tuned && !g.decoded && chapter(g) === 3;
+
+// Each tile has two ports. The low four bits are north, east, south and west.
+export const rotate = (tile: number) => ((tile << 1) & 15) | (tile >> 3);
+export function relayTiles(g: Flight) {
+  const index = systems.indexOf(g.colonies[1]);
+  return [
+    [12, 3, 6, 3, 3, 9],
+    [5, 6, 9, 12, 9, 5],
+    [9, 10, 3, 6, 5, 5],
+    [5, 5, 3, 6, 10, 6],
+    [6, 9, 3, 12, 3, 9],
+  ][index - 1] ?? [];
+}
+
+// Walk the connected wire from the left inlet. Stop at a break or the outlet.
+export function circuit(tiles: number[]) {
+  const live = new Set<number>();
+  let cell = 0;
+  let inlet = 8;
+  while (cell >= 0 && cell < 6 && !live.has(cell) && (tiles[cell] & inlet)) {
+    live.add(cell);
+    const outlet = tiles[cell] ^ inlet;
+    if (cell === 5 && outlet === 2) return {live, linked:true};
+    if ((outlet === 2 && cell % 3 === 2) || (outlet === 8 && cell % 3 === 0)) break;
+    cell += outlet === 1 ? -3 : outlet === 2 ? 1 : outlet === 4 ? 3 : -1;
+    inlet = rotate(rotate(outlet));
+  }
+  return {live, linked:false};
+}
+
+export function cache(id: SystemId) {
+  const w = worlds[id];
+  return w.metal > w.data ? {metal:3,data:0} : {metal:0,data:3};
 }
 
 export function chapter(g: Flight) {
@@ -80,7 +117,9 @@ export function choices(g: Flight, id: SystemId) {
   } else if (g.colonies.includes(id)) {
     options.push({order: "produce", name: "Run production", cost: "1 turn", enabled: true});
   } else if (!g.surveyed.includes(id)) {
-    options.push({order: "scout", name: "Send scout", cost: "1 turn", enabled: true});
+    if (chapter(g) === 3) {
+      options.push({order:"salvage", name:"Scout & salvage", cost:cache(id).metal ? "+3 alloy" : "+3 data", enabled:true});
+    } else options.push({order: "scout", name: "Send scout", cost: "1 turn", enabled: true});
   } else if (chapter(g) > 1) {
     options.push({order: "settle", name: "Found colony", cost: "6 alloy", enabled: g.metal >= 6});
   }
@@ -90,13 +129,32 @@ export function choices(g: Flight, id: SystemId) {
 // Orders are paid for first. A new colony contributes from the following turn.
 export function resolveTurn(g: Flight, step: Step): Flight {
   const {target, order, focus} = step;
-  if (!systems.includes(target) || (focus !== "Industry" && focus !== "Research") ||
-      !choices(g, target).some(c => c.enabled && c.order === order)) return g;
+  if (!systems.includes(target) || (focus !== "Industry" && focus !== "Research")) return g;
+  if (order === "tune") {
+    const tiles = step.tiles;
+    if (target !== "contact" || !canTune(g) || !Array.isArray(tiles) || tiles.length !== 6) return g;
+    const valid = relayTiles(g).every((tile,i) =>
+      [tile,rotate(tile),rotate(rotate(tile)),rotate(rotate(rotate(tile)))].includes(tiles[i]));
+    if (!valid || !circuit(tiles).linked) return g;
+    return {...g, tuned:true, data:g.data+5, history:[...g.history,step],
+      log:[...g.log,"Relay linked. +5 data recovered without spending a turn."]};
+  }
+  // A saved legacy scout keeps its original payout even after settlement.
+  const allowed = choices(g,target);
+  if (!allowed.some(c => c.enabled && (c.order === order || (order === "scout" && c.order === "salvage")))) return g;
   const produced = income(g, focus);
   const next = { ...g, history: [...g.history, step], metal: g.metal + produced.metal, data: g.data + produced.data };
   let line = "";
   const world = worlds[target];
   switch (order) {
+    case "salvage": {
+      const bonus = cache(target);
+      next.surveyed = [...g.surveyed, target];
+      next.metal += bonus.metal;
+      next.data += bonus.data;
+      line = world.name + " · Salvaged " + (bonus.metal ? "3 alloy" : "3 data") + " on top of production.";
+      break;
+    }
     case "scout":
       next.surveyed = [...g.surveyed, target];
       line = world.name + " · " + world.report;
@@ -120,7 +178,7 @@ export function resolveTurn(g: Flight, step: Step): Flight {
       if (order === "guide") next.data -= 12;
       line = endings[order][0] + ". The Orri are safe.";
   }
-  if (!next.ending && next.history.length >= limit) next.ending = "lost";
+  if (!next.ending && turnsUsed(next) >= limit) next.ending = "lost";
   next.log = [...g.log, line];
   return next;
 }
@@ -131,7 +189,7 @@ export function recover(raw: string | null) {
   if (!raw) return state;
   try {
     const moves = JSON.parse(raw);
-    if (!Array.isArray(moves) || moves.length > limit) return state;
+    if (!Array.isArray(moves) || moves.length > limit + 1) return state;
     let result = state;
     for (const step of moves) {
       const next = resolveTurn(result, step);
@@ -143,8 +201,8 @@ export function recover(raw: string | null) {
 }
 
 export function recommend(g: Flight): SystemId {
-  if (g.ending) return g.history.at(-1)?.target ?? "home";
+  if (g.ending) return "contact";
   if (chapter(g) === 1) return systems.find(id => id !== "home" && !g.surveyed.includes(id)) ?? "home";
-  if (chapter(g) === 2) return g.metal < 6 ? "home" : g.surveyed[0];
+  if (chapter(g) === 2) return g.surveyed[0];
   return "contact";
 }

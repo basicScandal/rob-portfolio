@@ -767,7 +767,7 @@ function SiteRoutes({ back }: { back: () => void }) {
               [GAME]
             </button>
             <a href="/" className="pointer-events-auto inline-flex focus-visible:outline-white min-h-11 items-center font-mono text-xs text-green-300 hover:underline">
-              [EXIT]
+              ← Rob’s profile
             </a>
           </div>
         </div>

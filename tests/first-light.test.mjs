@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { begin, chapter, choices, limit, recover, resolveTurn } from "../src/app/galaxy/campaign.ts";
+import { begin, chapter, choices, circuit, limit, recover, relayTiles, resolveTurn, rotate, turnsUsed } from "../src/app/galaxy/campaign.ts";
 
 const step = (target, order, focus = "Research") => ({ target, order, focus });
 const produce = step("home", "produce");
@@ -76,4 +76,52 @@ test("invalid orders never spend a turn or corrupt a recovered campaign", () => 
   for (const raw of [null, "{", "[null]", '{"metal":999}', JSON.stringify(Array(10).fill(produce))]) {
     assert.deepEqual(recover(raw), begin());
   }
+});
+
+const tune = { ...step("contact","tune"), tiles:[10,12,9,12,3,10] };
+
+test("every colony has a solvable, initially disconnected relay", () => {
+  for (const colony of ["about","projects","hackathons","talks","writing"]) {
+    const other = colony === "about" ? "talks" : "about";
+    const state = play([step(colony,"scout","Industry"),step(other,"scout"),step(colony,"settle")]);
+    const initial = relayTiles(state);
+    assert.equal(circuit(initial).linked, false);
+    let solutions = 0;
+    for (let code = 0; code < 4096; code++) {
+      const tiles = initial.map((tile,i) => {
+        for (let n = (code >> (i*2)) & 3; n > 0; n--) tile = rotate(tile);
+        return tile;
+      });
+      if (circuit(tiles).linked) solutions++;
+    }
+    assert.ok(solutions > 0, colony);
+  }
+  assert.equal(circuit([10,10,10,10,10,10]).linked,false,"no wrap across rows");
+});
+
+test("relay is a free, one-time reward with a validated layout and reversible save", () => {
+  const start = play(forge);
+  const linked = play([...forge,tune]);
+  assert.equal(turnsUsed(linked),3);
+  assert.equal(linked.data,start.data+5);
+  assert.equal(linked.metal,start.metal);
+  assert.deepEqual(recover(JSON.stringify(linked.history.slice(0,-1))),start);
+  for (const invalid of [begin(),linked,play(translated)]) assert.equal(resolveTurn(invalid,tune),invalid);
+  for (const tiles of [[],null,[10,10,10,10,10,10],[12,6,12,3,9,3]]) {
+    assert.equal(resolveTurn(start,{...tune,tiles}),start);
+  }
+  const final = play([...forge,tune,decode,produce,produce,produce,produce,step("contact","escort")]);
+  assert.equal(turnsUsed(final),limit);
+  assert.equal(final.ending,"escort");
+  assert.deepEqual(recover(JSON.stringify(final.history)),final);
+  assert.equal(play([...forge,tune,...Array(6).fill(produce)]).ending,"lost");
+});
+
+test("salvage rewards new exploration only and older saves preserve original gains", () => {
+  const old = play([...forge,step("writing","scout")]);
+  const richer = play([...forge,step("writing","salvage")]);
+  assert.deepEqual(recover(JSON.stringify(old.history)),old);
+  assert.equal(richer.metal,old.metal+3);
+  assert.equal(play([...forge,step("talks","salvage")]).data,old.data+3);
+  for (const s of [begin(),richer]) assert.equal(resolveTurn(s,step("writing","salvage")),s);
 });
