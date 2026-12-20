@@ -179,7 +179,7 @@ export function TraceExplorer({trace, label}: {trace: Trace; label: string}) {
       </div>
     </div>
     <details className={css.log} ref={log} onToggle={event=>{if(event.currentTarget.open) setPlaying(false);}}>
-      <summary>All board entries ({entries.length})</summary>
+      <summary>All board entries <span className="font-mono text-sm text-fg-muted">({number(entries.length)})</span></summary>
       <p>Circles show facts, squares show planned work and diamonds mark operator notes. Arrows connect each entry to the next one that uses it.</p>
       <ol>{entries.map(e => <li key={e.id}>
         <button type="button" aria-pressed={selected===e.id} onClick={() => {
