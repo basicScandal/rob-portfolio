@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SystemName, useTargetPanel } from "./instruments";
 import { useRouter } from "next/navigation";
+import { FirstLight } from "./FirstLight";
 import { WarpDrive } from "@/components/WarpDrive";
 
 interface StarSystem {
@@ -121,6 +122,10 @@ const STAR_LANES: [string, string][] = [
 ];
 
 export default function GalaxyPage() {
+  return <FirstLight routes={back => <SiteRoutes back={back} />} />;
+}
+
+function SiteRoutes({ back }: { back: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoveredSystem, setHoveredSystem] = useState<StarSystem | null>(null);
   const [selectedSystem, setSelectedSystem] = useState<StarSystem | null>(null);
@@ -756,7 +761,11 @@ export default function GalaxyPage() {
               RAGAN SYSTEMS
             </h1>
           </div>
-          <div className="text-right shrink-0">
+          <div className="flex gap-3 items-center shrink-0">
+            <button type="button" onClick={back}
+              className="pointer-events-auto min-h-11 font-mono text-xs text-green-300 hover:underline focus-visible:outline-white">
+              [GAME]
+            </button>
             <a href="/" className="pointer-events-auto inline-flex focus-visible:outline-white min-h-11 items-center font-mono text-xs text-green-300 hover:underline">
               [EXIT]
             </a>
