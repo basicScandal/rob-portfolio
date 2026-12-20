@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {advance,bounds,closest,coordinates,depart,distance} from "../src/app/galaxy/beyond/pilot.ts";
+import {advance,bounds,closest,coordinates,depart,distance,nextSignal,park,resume,waypoint} from "../src/app/galaxy/beyond/pilot.ts";
 import {create} from "../src/app/galaxy/beyond/stellar.ts";
 
 const neutral={x:0,y:0};
@@ -49,4 +49,36 @@ test("diagonal thrust stays normalized, long pauses and boosted flight respect b
   assert.equal(c.y,span.y-50);
   assert.equal(c.vx,0);
   assert.equal(c.vy,0);
+});
+
+test("a free flight ends at the tapped point without docking, even over a star",()=>{
+  const stars=coordinates(create("Frontier","BEACON",0).worlds);
+  for(const dt of [.05,1/60,1/144]){
+    const p=depart(stars[0]);
+    const mark=waypoint(p,{x:77.5,y:-28.5},.5,stars.length);
+    assert.deepEqual(mark,stars[0]);
+    p.target=stars.length;
+    assert.equal(resume(park(p),stars.length).target,-1);
+    let id=-1;
+    for(let t=0;t<3&&id<0;t+=dt)id=advance(p,stars,neutral,false,dt,stars.length,mark);
+    assert.equal(id,stars.length);
+    assert.equal(distance(p,mark),0);
+    assert.equal(p.target,-1);
+    assert.equal(advance(p,stars,neutral,false,dt,stars.length,mark),-1);
+    const edge=waypoint(p,{x:-3000,y:3000},.3,stars.length);
+    assert.deepEqual(edge,{x:50,y:bounds(stars.length).y-50});
+    p.target=stars.length;
+    advance(p,stars,{x:1,y:0},false,dt,stars.length,edge);
+    assert.equal(p.target,-1);
+  }
+});
+
+test("next signal previews unseen stars by distance then returns to the helm",()=>{
+  const stars=[neutral,{x:4,y:2},{x:2,y:2},{x:1,y:0}];
+  const list=[1,2];
+  assert.equal(nextSignal(neutral,stars,list,-1),2);
+  assert.equal(nextSignal(neutral,stars,list,2),1);
+  assert.equal(nextSignal(neutral,stars,list,1),-1);
+  assert.equal(nextSignal(neutral,stars,[],-1),-1);
+  assert.deepEqual(list,[1,2]);
 });

@@ -1,4 +1,15 @@
 .screen{height:calc(100svh - 62px);min-height:505px;outline:none}
+.screen:has(.space){height:calc(100dvh - 62px);min-height:0}
+.field [inert]{opacity:.12}
+.field [inert] span{visibility:hidden}
+.field button:is(.object,.body) span{pointer-events:auto}
+.waypoint{position:absolute;left:50%;top:47%;pointer-events:none;width:26px;height:26px;margin:-13px;border-radius:50%;border:2px solid var(--mint);box-shadow:0 0 0 2px #031420,0 0 10px #89ffce70}
+.waypoint:before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--mint)}
+.radar i[data-preview=true]{outline:2px solid var(--mint);outline-offset:3px;z-index:1}
+.tips{pointer-events:none}
+.helm{display:flex;align-items:center;justify-content:center;gap:8px}
+.target .helm button+button{min-width:0;background:#071829ed}
+.target .helm button+button:hover{background:#163434}
 .space{
   --pad:clamp(16px,3vw,54px);--deck:60px;isolation:isolate;position:relative;height:100%;
   overflow:hidden;background:#040917;user-select:none;
@@ -147,6 +158,7 @@
 }
 @media(max-width:800px){
   .screen{height:calc(100svh - 50px);min-height:550px}
+  .screen:has(.space){height:calc(100dvh - 50px)}
   .space{--pad:12px;--deck:86px}
   .status{padding-top:11px;justify-content:center}
   .status>div{display:none}
@@ -185,6 +197,7 @@
   .bar button{padding-inline:4px;font-size:12px}
   .status dd{font-size:16px}
   .status dd small{font-size:10px}
+  .target button{min-width:136px;padding-inline:10px}
 }
 @media(max-height:725px){
   .orbit .globe{bottom:14%}
@@ -239,8 +252,16 @@
    .object:not(:hover,:focus-visible,[data-lock]) span{display:none}
   .message{top:83px}
 }
+@media(min-width:801px) and (min-height:501px){
+  .space .target{display:grid;width:min(580px,calc(100vw - 414px));grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;text-align:right}
+  .target h2{grid-column:1;margin:0;font-size:clamp(21px,2vw,30px)}
+  .helm{grid-column:2;grid-row:1/3}
+  .target>small{font-size:11px;letter-spacing:.1em}
+  .target button{min-width:144px}
+}
 @media(max-height:500px){
   .screen{height:calc(100svh - 40px);min-height:0}
+  .screen:has(.space){height:calc(100dvh - 40px)}
   .space{--deck:48px;--pad:10px}
   .space .status{display:flex;justify-content:space-between;align-items:start;gap:8px;padding:3px 12px 20px}
   .status>div,.tips{display:none}
@@ -256,10 +277,11 @@
   .scale .find{order:1;width:92px}
   .radar button{width:106px;height:72px}
   .radar small{font-size:10px}
-  .space .target{bottom:calc(var(--deck) + 5px);min-width:240px;width:min(56vw,365px);display:grid;grid-template-columns:1fr 124px;align-items:center;column-gap:12px}
+  .space .target{bottom:calc(var(--deck) + 5px);min-width:0;width:min(calc(100vw - 252px),440px);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}
   .target h2{grid-column:1;margin:0;font-size:18px}
   .target>small,.location>small{font-size:10px;letter-spacing:.05em}
-  .target button{grid-column:2;grid-row:1/3;min-width:0;padding-inline:11px;font-size:13px}
+  .helm{grid-column:2;grid-row:1/3;gap:4px}
+  .target button{min-width:0;padding-inline:7px;font-size:13px}
   .ship{width:68px}
   .prize{top:calc(47% - 69px)}
   .space .object{width:45px}
