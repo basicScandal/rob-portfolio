@@ -58,7 +58,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
-  if (pathname === "/galaxy") return <>{children}</>;
+  if (pathname === "/galaxy" || pathname === "/beyond") return <>{children}</>;
   return (
     <>
       <a href="#main-content" className="skip-link">Skip to content</a>

@@ -1,0 +1,152 @@
+"use client";
+
+import {useEffect, useRef, useState, type CSSProperties} from "react";
+import {Vessel} from "./Art";
+import {arms,auto,bearing,cells,distance,engage,forces,headings,move,shot,steps,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
+import type {Game,Move} from "./model";
+import css from "./fleet.module.css";
+
+const key="theoradical.beyond.combat.v1";
+const cellLabel=(cell:number)=>String.fromCharCode(65+x(cell))+(y(cell)+1);
+type Command=number|Attack|"auto";
+function follow(c:Combat,f:Forces,command:Command) {
+  if(c.result) return c;
+  if(command==="auto") return auto(c,f);
+  if(typeof command==="number" && Number.isInteger(command) && command<0 && command>=-4)
+    return {...c,shield:-command-1};
+  if(typeof command==="number" || arms.includes(command)) return move(c,f,command);
+  return c;
+}
+function restore(scope:string,f:Forces):Command[] {
+  try {
+    const stored=JSON.parse(localStorage.getItem(key) ?? "null");
+    if(stored?.scope!==scope || !Array.isArray(stored.moves)) return [];
+    let c=engage(f);
+    for(const cmd of stored.moves) {
+      const next=follow(c,f,cmd);
+      if(next===c) return [];
+      c=next;
+    }
+    return stored.moves;
+  } catch { return []; }
+}
+const point=(n:number)=>[x(n)*100+50,y(n)*100+50];
+
+function Volley({arm,from,to,enemy=false}:{arm:Attack;from:number;to:number;enemy?:boolean}) {
+  const [a,b]=point(from), [u,v]=point(to);
+  const angle=Math.atan2(v-b,u-a)*180/Math.PI;
+  const path={ "--range":Math.hypot(u-a,v-b)+"px" } as CSSProperties;
+  return <svg aria-hidden="true" className={css.trace} data-enemy={enemy} viewBox="0 0 700 500">
+    <g transform={`translate(${a},${b}) rotate(${angle})`} style={path}>
+      {arm==="Laser" ? <line x1="20" x2={Math.hypot(u-a,v-b)} stroke="currentColor" strokeWidth="5"/> :
+        <g className={css.volley}>
+          {arm==="Missile" ? <>
+            <path fill="currentColor" d="M-60 -4 H-15 V4 H-60 L-30 0 Z"/>
+            <path fill="#fffadb" d="M-20 -7 H-8 L3 0 L-8 7 H-20 Z"/>
+          </> : <path fill="currentColor" d="M0 0l-27 -14 8 14 -8 14z M-18 -21l-22 -10 7 10 -7 10z M-18 21l-22 -10 7 10 -7 10z"/>}
+        </g>}
+    </g>
+    <circle cx={u} cy={v} r="18" stroke="currentColor" strokeWidth="6" fill="none"/>
+  </svg>;
+}
+
+export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=>void;sound:(key:string)=>void}) {
+  const f=forces(game,at);
+  const scope=JSON.stringify([game.mode,game.seed,game.civ,game.turn,at]);
+  const [moves,setMoves]=useState<Command[]>(()=>restore(scope,f));
+  const [storage,setStorage]=useState(true);
+  const report=useRef<HTMLHeadingElement>(null);
+  const controls=useRef<HTMLDivElement>(null);
+  const guard=useRef(false);
+  const [restored]=useState(moves.length);
+  const previous=moves.slice(0,-1).reduce<Combat>((state,cmd)=>follow(state,f,cmd),engage(f));
+  const last=moves.at(-1);
+  const c=last===undefined ? previous : follow(previous,f,last);
+  const near=steps(c,f);
+  const animate=moves.length>restored;
+  const ready=f.rival && f.rival.trust>=0;
+  const price=game.ships.length>1 ? "lose "+game.ships.at(-1)?.name : "pay "+Math.min(5,game.alloy)+" alloy";
+  function execute(cmd:Command) {
+    const next=follow(c,f,cmd);
+    if(next===c) return;
+    const updated=[...moves,cmd];
+    setMoves(updated);
+    if (typeof cmd==="number" && cmd>=0 && !next.result) {
+      requestAnimationFrame(()=>controls.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus({preventScroll:true}));
+    }
+    try { localStorage.setItem(key,JSON.stringify({scope,moves:updated})); }
+    catch { setStorage(false); }
+    sound(next.result ?? (cmd==="Laser" ? "laser" : cmd==="Missile" ? "missile" : "move"));
+  }
+  function close(result:Outcome) {
+    if(guard.current) return;
+    guard.current=true;
+    act({type:"battle",at,result});
+    try { localStorage.removeItem(key); } catch { /* No local save */ }
+  }
+  useEffect(()=>{if(c.result) report.current?.focus()},[c.result]);
+  return <section className={css.battle} aria-label="Tactical battle">
+    <div className={css.ribbon}><h2>{game.worlds[at].name} orbit</h2><span>Round {c.round-Number(!!c.result)}</span></div>
+    <div className={css.theatre}>
+      <div>
+        <div className={css.ribbon}>
+          <strong>{f.lead.name} · {c.hp}/{f.hp}</strong><span>Rival hull · {c.enemy}/{f.enemy}</span>
+        </div>
+        <fieldset className={css.sector} aria-label="Fleet positions">
+          {cells.map(i=>{
+            const hero=i===c.pilot, foe=i===c.foe;
+            const movable=near.includes(i) && !c.result;
+            const label=hero ? "Your fleet" : foe ? "Rival" : f.rocks.includes(i) ? "Asteroid" : "";
+            const contents=hero || foe ? <div key={i} className={css.unit} data-foe={foe}>
+              <div style={{transform:"rotate("+((hero ? c.shield : c.guard)*90)+"deg)"}}/>
+              <div><Vessel civ={hero ? game.civ : game.worlds[at].owner}
+                hull={hero ? f.lead.hull : f.power>=6 ? "Cruiser" : "Frigate"} paint={hero ? f.lead.paint : ""}/></div>
+            </div> : label ? <svg key={i} viewBox="0 0 40 40" aria-hidden="true">
+              <path fill="#536383" d="M4 14L18 5L31 10L35 25L23 36L7 29Z"/>
+              <path fill="#b7b4bd" d="M4 14L18 5L31 10L21 12L14 21L7 29Z"/>
+              <path fill="#283858" d="M21 14L31 15L27 22L19 24Z M18 28L27 26L22 33Z"/>
+            </svg> : null;
+            return movable ? <button type="button" key={i+1} onClick={()=>execute(i)}
+              aria-label={"Move to "+cellLabel(i)}>{cellLabel(i)}</button> :
+              label ? <div key={i+1} role="img" aria-label={label+" "+cellLabel(i)}>{contents}</div> : <div key={i+1}/>;
+          })}
+          {animate && typeof last==="string" && last!=="auto" &&
+            <Volley key={"shot"+moves.length} from={previous.pilot} to={previous.foe} arm={last}/>}
+          {animate && last!=="auto" && c.hp<previous.hp &&
+            <Volley key={"return"+moves.length} enemy from={previous.foe} to={c.pilot} arm={previous.round%3===0?"Missile":"Laser"}/>}
+        </fieldset>
+        <output className={css.log}>{c.log}</output>
+        {!storage && <p>Battle unavailable after reload. Storage is full or blocked.</p>}
+      </div>
+      {c.result ? <div className={css.report}>
+        <h2 tabIndex={-1} ref={report}>{c.result==="win" ? "Orbit secured" : "Formation broken"}</h2>
+        <p>{c.result==="win" ? "The rival fleet has withdrawn. Claim this colony." : "Your surviving crews fall back. You "+price+"."}</p>
+        <button type="button" className={css.primary} onClick={()=>close(c.result ?? "loss")}>Return to map · 1 turn</button>
+      </div> : <div className={css.controls}>
+        <p>Distance {distance(c.pilot,c.foe)} · Rival shield faces {headings[c.guard]}</p>
+        <div className={css.salvo} ref={controls}>
+          {arms.map(arm=>{
+            const {damage,reason}=shot(c,f,arm);
+            return <button type="button" key={arm} disabled={!!reason} onClick={()=>execute(arm)}>
+              <b>{arm}{arm==="Missile" && " ×"+c.missiles}</b><span>{reason || damage+" damage"}</span>
+            </button>;
+          })}
+        </div>
+        <fieldset>
+          <legend>Shield · Threat from {headings[bearing(c.pilot,c.foe)]}</legend>
+          <div className={css.compass}>
+            {headings.map((dir,i)=><button type="button" key={dir} aria-pressed={c.shield===i} onClick={()=>execute(-i-1)}>{dir}</button>)}
+          </div>
+        </fieldset>
+        <p>Turn shields for free. Lasers reach {f.range} squares, missiles reach 6. Fighters bypass shields and cover at any range.</p>
+        <div className={css.options}>
+          <button type="button" onClick={()=>execute("auto")}>Auto-resolve</button>
+          <button type="button" disabled={!ready} onClick={()=>close("peace")}>Negotiate<br/>{ready ? "+1 trust" : "Need 0 trust"}</button>
+          <button type="button" onClick={()=>close("retreat")}>Retreat<br/>−1 trust</button>
+          <button type="button" onClick={()=>close("surrender")}>Surrender<br/>−{Math.min(4,game.alloy)} alloy</button>
+        </div>
+        <p>1 campaign turn. Victory costs 3 trust. On defeat, {price}.</p>
+      </div>}
+    </div>
+  </section>;
+}
