@@ -66,6 +66,14 @@
 .panorama>div{position:absolute;top:5%;left:12%;width:24%;filter:drop-shadow(0 5px 8px #03071399)}
 .lineup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .game legend{margin-bottom:10px}
+.lineup:has(button:nth-of-type(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.lineup:has(button:nth-of-type(6)) button{display:grid;grid-template-rows:76px auto;align-items:center}
+.lineup:has(button:nth-of-type(6)) svg{height:76px;width:100%}
+.game .again{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.game .again button:first-child{grid-column:1/-1;justify-content:center}
+.game .again button{padding-inline:5px}
+.game .again a{text-align:center}
+.setup summary{cursor:pointer;padding-block:8px;color:#c8e3fa}
 .lineup button{padding:0;overflow:hidden;background:#0c192b;font:13px var(--mono);border:2px solid #2c4058}
 .lineup button[aria-pressed=true]{color:#fff;background:#214047}
 .lineup button:hover{border-color:var(--mint)}
@@ -76,6 +84,14 @@
 .perk p{margin-top:4px}
 .setup{display:grid;gap:18px}
 .setup fieldset{display:grid;gap:8px}
+.setup fieldset.programs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.game .programs button{display:grid;justify-content:stretch;gap:2px;min-width:0;padding:10px 12px}
+.programs small{font-size:11px}
+.game .choose{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.game .choose select{flex:1}
+.game .setup{gap:12px}
+.tabs{flex-wrap:wrap}
+@media(max-width:420px){.game .programs button{padding:6px 8px}.programs small{font-size:10px}}
 .setup button{padding:13px 16px}
 .setup button[aria-pressed=true]{background:#183a36;border-color:var(--mint);color:var(--mint)}
 .setup button[aria-pressed=true] span::before{content:"◆ ";font-size:12px}

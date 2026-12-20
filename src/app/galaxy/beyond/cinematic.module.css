@@ -41,6 +41,29 @@
   opacity:.34;
   mask-image:linear-gradient(transparent,#000 27%,transparent 60%);
 }
+.camera {position:absolute; inset:0}
+.scene[data-silence=true] {
+  background:radial-gradient(ellipse at 74% 41%,#000 8%,#42196766 34%,#060c1fd4 71%),url("/first-light/veil.webp") center/cover;
+}
+.scene[data-silence=true] .planet {opacity:.16}
+.scene[data-silence=true] [data-doctrine]::before{
+  content:"";position:absolute;inset:-32% 0;z-index:-1;border:2px solid #bc97f9;border-radius:50%;
+  background:#01000b;box-shadow:0 0 20px #8a51e477,inset 0 0 12px #a675ff88;
+}
+.hull {position:relative;display:block;aspect-ratio:3/2}
+.hull>span {position:absolute;inset:0}
+.hull>span:first-child{
+  clip-path:polygon(0 0,32% 0,46% 45%,34% 65%,38% 100%,0 100%);
+  transform:translate(calc(-47% * var(--split,0)),calc(41% * var(--split,0))) rotate(calc(-62deg * var(--split,0)));
+}
+.hull>span:nth-child(2){
+  clip-path:polygon(32% 0,68% 0,62% 50%,74% 100%,38% 100%,34% 65%,46% 45%);
+  transform:translateY(calc(-43% * var(--split,0))) rotate(calc(55deg * var(--split,0)));
+}
+.hull>span:last-child{
+  clip-path:polygon(68% 0,100% 0,100% 100%,74% 100%,62% 50%);
+  transform:translate(calc(34% * var(--split,0)),calc(28% * var(--split,0))) rotate(calc(27deg * var(--split,0)));
+}
 .formation {
   width:min(19vw,29svh);
   position:absolute;
@@ -137,6 +160,8 @@
   .heading .location h2 {margin:0;font-size:16px}
   .heading .gauge b {font-size:13px}
   .location span,.gauge span,.watch .deck small {font-size:11px}
+  .location span,.gauge span {min-width:0}
+  .gauge span {font-size:10px}
   .gauge>div:first-child{margin-bottom:4px}
   .watch .track{height:6px}
   .deck,.end {gap:4px}
@@ -144,6 +169,24 @@
   .watch .buttons button,.watch .end button {min-height:40px;padding:6px 10px;font-size:14px}
   .watch .end h2 {font-size:20px}
   .scene::after {background:linear-gradient(#030915 0%,transparent 25% 55%,#030915ee 79%,#030915 100%)}
+}
+.jump {
+  display:grid;place-items:center;position:relative;isolation:isolate;height:100%;overflow:hidden;
+  background:linear-gradient(#04091688,#020919dd),url("/first-light/veil.webp") center/cover;
+}
+.jump>div {width:min(40vw,46svh);position:relative}
+.jump output {position:absolute;bottom:16%;font:14px var(--mono,monospace);color:var(--mint,#93ffe0)}
+.jump>div::before{
+  content:"";position:absolute;right:75%;top:43%;height:14%;width:200%;z-index:-1;
+  background:linear-gradient(90deg,transparent,#86dbff 90%,#fff);clip-path:polygon(0 50%,100% 0,100% 100%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .jump>div {animation:warpOut 580ms cubic-bezier(.68,0,.96,.55) both}
+  @keyframes warpOut {
+    0%,38%{transform:scaleX(-1)}
+    62%{transform:translateX(-4vw) scale(-1.65,.7)}
+    100%{transform:translateX(-128vw) scale(-3,.1)}
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   .formation { will-change:auto; }

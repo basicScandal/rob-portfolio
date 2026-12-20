@@ -1,7 +1,9 @@
 import type { Blueprint, Game, Move, Ship } from "./model";
 
+import { crewStats } from "./crew.ts";
+
 export const parts = {
-  hull: ["Scout", "Frigate", "Cruiser"],
+  hull: ["Scout", "Frigate", "Cruiser", "Corsair"],
   weapon: ["Laser", "Plasma Lance", "Missile rack", "Fighter bay"],
   shield: ["Arc", "Phase"],
   engine: ["Impulse", "Ion Drive"],
@@ -10,12 +12,13 @@ export const parts = {
 const gates: Record<string,string> = {
   Cruiser: "Star Lance", "Plasma Lance": "Pulse Laser", "Ion Drive": "Ion Drive", "Living hull": "Living Ships",
 };
-export const locked = (part:string, techs:string[]) =>
+export const locked = (part:string, techs:string[], unlocked=false) =>
+  part==="Corsair"&&!unlocked ? "a campaign victory" :
   gates[part] && !techs.includes(gates[part]) ? gates[part] : "";
 
 export const systems = Object.keys(parts) as (keyof typeof parts)[];
 export function spec(d:Blueprint) {
-  const tier = parts.hull.indexOf(d.hull);
+  const tier = d.hull==="Corsair" ? 1 : parts.hull.indexOf(d.hull);
   const load = (d.weapon==="Laser" ? 1 : 3) + (d.shield==="Arc" ? 1 : 3) +
     (d.engine==="Impulse" ? 1 : 2) + (d.special==="Living hull" ? 2 : 0);
   const capacity = 5 + tier*2;
@@ -33,8 +36,10 @@ export const fleetPower = (g:Game) => g.ships.reduce((n,s)=>n+s.power,0);
 export function buildMove(g:Game,d:Blueprint,replace?:number):Extract<Move,{type:"build"}> {
   const old = g.ships.find(s=>s.id===replace);
   const {power,cost} = spec(d);
+  const {hull,weapon,shield,engine,special,paint}=d;
+  const service=old?{captain:old.captain,xp:old.xp,relic:old.relic}:{};
   return {type:"build", replace, cost:old ? Math.max(1,cost-Math.floor(spec(old).cost/2)) : cost,
-    ship:{...d, name:d.name.trim(), power, id: replace ?? 1+Math.max(0,...g.ships.map(s=>s.id))}};
+    ship:{hull,weapon,shield,engine,special,paint,...service,name:d.name.trim(), power, id: replace ?? 1+Math.max(0,...g.ships.map(s=>s.id))}};
 }
 export function designOK(d:Blueprint) {
   return !!d && systems.every(k=>parts[k].includes(d[k])) && typeof d.name==="string" &&
@@ -44,12 +49,15 @@ export function buildError(g:Game,m:Extract<Move,{type:"build"}>) {
   if (!designOK(m.ship)) return "Choose valid parts and a ship name.";
   if (m.replace!==undefined && !g.ships.some(s=>s.id===m.replace)) return "Ship no longer in service.";
   for (const k of systems) {
-    const need = locked(m.ship[k],g.techs);
+    const need = locked(m.ship[k],g.techs,g.unlocked);
+    if (need&&m.ship[k]==="Corsair") return "Win a campaign to unlock the Corsair.";
     if (need) return "Research "+need+" first.";
   }
   const {load,capacity} = spec(m.ship);
   if (load>capacity) return "Reactor overloaded. Change hull or remove modules.";
   const expected = buildMove(g,m.ship,m.replace);
+  if (m.ship.damage!==undefined || m.ship.captain!==expected.ship.captain ||
+      m.ship.xp!==expected.ship.xp || m.ship.relic!==expected.ship.relic) return "Invalid service history.";
   if (m.cost!==expected.cost || m.ship.power!==expected.ship.power || m.ship.id!==expected.ship.id) return "Invalid ship specifications.";
   return g.alloy<m.cost ? "Need "+(m.cost-g.alloy)+" more alloy." : "";
 }
@@ -72,13 +80,15 @@ export function forces(g:Game,at:number,rules:1|2=2) {
   const has = (name:string) => g.ships.some(s=>[s.weapon,s.engine,s.special,s.shield].includes(name));
   const lead = g.ships.reduce((a,b)=>a.power>=b.power ? a : b, g.ships[0] ?? starter(g.civ));
   const fleet = fleetPower(g);
+  const crew=crewStats(g.ships);
   const rocks = at%2 ? [3,9,25,22,26] : [2,11,16,24,29];
   return {
-    rules, lead, rival, rocks, power, hp: Math.max(1, 7+fleet+g.ships.length-3*Number(has("Prototype"))),
+    rules, lead, rival, rocks, power, hp: Math.max(1, 7+fleet+crew.hp+g.ships.length-3*Number(has("Prototype"))),
     enemy:7+power, strength:2+Math.floor(fleet/3),
-    block:has("Phase") ? 3 : 1, regen:Number(has("Living hull")), speed:has("Ion Drive") ? 2 : 1,
-    range:has("Plasma Lance") ? 5 : 4, plasma:has("Plasma Lance") ? 2 : 0,
-    missiles:has("Missile rack") ? 4 : 2, wing:has("Fighter bay") ? 3 : 0,
+    block:(has("Phase") ? 3 : 1)+crew.block, regen:Number(has("Living hull")), speed:has("Ion Drive") ? 2 : 1,
+    range:(has("Plasma Lance") ? 5 : 4)+crew.range, plasma:(has("Plasma Lance") ? 2 : 0)+crew.plasma,
+    missiles:(has("Missile rack") ? 4 : 2)+crew.missiles, wing:(has("Fighter bay") ? 3 : 0)+crew.wing,
+    salvo:crew.salvo,
   };
 }
 export type Forces = ReturnType<typeof forces>;
@@ -113,7 +123,7 @@ export function shot(c:Combat,f:Forces,arm:Attack) {
   const bonus = flank || arm==="Fighters" ? 0 : -2;
   const d = distance(c.pilot,c.foe);
   if (arm==="Laser") return {damage:f.strength+1+bonus+f.plasma, reason:d>f.range ? "Out of range" : blocked(c,f) ? "Blocked" : ""};
-  if (arm==="Missile") return {damage:f.strength+3+bonus, reason:!c.missiles ? "Empty" : d>6 ? "Out of range" : ""};
+  if (arm==="Missile") return {damage:f.strength+3+bonus+f.salvo, reason:!c.missiles ? "Empty" : d>6 ? "Out of range" : ""};
   return {damage:f.strength+f.wing+1, reason:c.cooldown ? "Ready in "+c.cooldown : ""};
 }
 // Pilot and rival occupy the same tactical cells in both live and manual play.

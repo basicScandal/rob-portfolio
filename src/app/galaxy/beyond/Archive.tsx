@@ -11,7 +11,7 @@ export function Share({game}:{game:Report}){
   return <>
     <button type="button" onClick={async()=>{
       const url=new URL("/beyond",location.origin);
-      url.search=new URLSearchParams({mode:game.mode,seed:game.seed,civ:String(game.civ)}).toString();
+      url.search=new URLSearchParams({mode:game.mode,seed:game.seed,civ:String(game.civ),goal:game.voyage?.goal??"Classic",orri:game.voyage?.charter?"1":"0"}).toString();
       try {await navigator.clipboard.writeText(url.href);set("Copied starting galaxy link");}
       catch {set(url.href);}
     }}>Copy starting galaxy</button>
@@ -22,11 +22,13 @@ export function Share({game}:{game:Report}){
 export function Log({game:g}:{game:Game}){
   return <div className={s.log}>
     <h2>Flight log · {g.seed}</h2>
+    <p>Double-tap open space or hold Shift to boost. Scan with Q. Hold or right-click a star to preview it. On a standard controller use the left stick to steer, RT to boost, X to scan, Y for the next star, A to approach and B to cancel.</p>
+    <p>In battle press P to pause, V for speed or C for command. Use 1–3 for weapons and arrows to turn shields.</p>
     <p>Drag or use WASD or the arrow keys to fly. Hold B to boost. Pinch or use + and − to zoom. Flying and visiting known planets are free.</p>
     <p>Steer into cargo, ruins, distress signals and wrecks to recover them for free. Each site scores once. Press F to fly to the nearest find. Use a violet gate to jump across the galaxy. Approach a patrol to make contact or fly into the orbital shipyard to refit.</p>
     <p>Tap a signal or press E to approach the nearest target. Scouting costs one turn on arrival. Steer away or press Esc to cancel. In orbit, press E to see the surface or Esc to fly out.</p>
     <p>Choose Chart to plan orders. Each order costs one turn. Answering transmissions is free.</p>
-    <p>Each charted system earns 1 point. Add 5 per colony, 4 per technology and 8 per alliance. Sign treaties at 3 trust. At −2 trust rivals can seize undefended colonies every sixth turn if their fleet is stronger.</p>
+    <p>Each charted system earns 1 point. Add 5 per colony, 4 per technology and 8 per alliance. Sign treaties at 3 trust. {g.voyage?"Watch Signals for incoming fleets and respond before they arrive.":"Hostile rivals can seize undefended colonies every sixth turn."}</p>
     <p>Alloy builds ships and colonies. Data buys research and trust. Each turn pays income from the start of the turn. Population adds alloy at 4 and data at 6.</p>
     <Share game={g}/>
     <h3>Latest signals</h3>
@@ -37,12 +39,14 @@ export function ReportView({report:r}:{report:Report}){
   return <section className={s.report}>
     <small>{r.mode} · {r.seed} · {r.won?"Victory":"Time expired"}</small>
     <h2>{r.ending}</h2>
-    <p>{civilizations[r.civ][0]} · {r.score} points in {r.turn} turns · {r.worlds.filter(w=>w.owner===r.civ).length} colonies</p>
+    {r.mode==="The Silence"&&<p>{!r.won?"A final carrier wave reaches the edge of the galaxy. Then even Sol falls silent.":r.ending.includes("gate")?"The last tug slips through as the gate collapses. On the far side, the children name a new sun.":r.ending.includes("relit")?"The fleets broadcast in unison. One by one, the missing stars answer.":"Your fleet breaks the relay at the heart of the shadow. For the first time in years, the night sky over Sol is full."}</p>}
+    <p>{r.voyage?.charter?(r.civ===0?"Orri flotilla":"Ashborn League"):civilizations[r.civ][0]} · {r.score} points in {r.turn} turns · {r.worlds.filter(w=>w.owner===r.civ).length} colonies</p>
+    {r.voyage&&<p>{r.voyage.goal} · {r.voyage.weather} · {r.voyage.artifacts.length} artifacts{r.voyage.lost.length>0?" · "+r.voyage.lost.length+" stars lost":""}</p>}
     <Replay report={r}/>
     <Share game={r}/>
   </section>;
 }
-const pages=["History","Atlas","Medals"];
+const pages=["History","Atlas","Medals","Museum"];
 export function Archive({archive:a}:{archive:File["archive"]}){
   const [tab,set]=useState(0);
   const [index,select]=useState<number|null>(null);
@@ -78,6 +82,15 @@ export function Archive({archive:a}:{archive:File["archive"]}){
         <Landscape kind={w.kind} civ={Math.max(w.owner,0)} population={w.population} terraformed={w.terraformed} building={false}/>
         <b>{w.name}</b><p>{w.feature} · {w.alloy} alloy · {w.data} data</p></div>)}</div>
       {!a.worlds.length && <p>Launch an expedition to start charting.</p>}
+    </>}
+    {tab===3&&<>
+      <h3>Captain’s profile</h3>
+      <p>{a.totals.reduce((n,t)=>n+t.wins,0)} victories · {a.worlds.length} worlds · {a.designs.length} hulls</p>
+      <p>{a.totals.some(t=>t.wins)?"Unlocked · Corsair, Orri and Ashborn":"Win a campaign to unlock the Corsair, Orri and Ashborn."}</p>
+      <h3>Artifacts</h3>
+      {a.museum?.length?a.museum.map(item=><p key={item}>◆ {item}</p>):<p>Rescue the Ibis or cross a gate to bring home an artifact.</p>}
+      <h3>In memoriam</h3>
+      {a.memorial?.length?a.memorial.map(name=><p key={name}>{name}</p>):<p>No ships lost.</p>}
     </>}
     {tab===2 && <>
       <h3>{a.badges.length} / 6 medals</h3><p>Each medal unlocks a new hull color at the shipyard.</p>

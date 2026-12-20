@@ -15,7 +15,7 @@
   overflow:hidden;background:#040917;user-select:none;
 }
 .field,.sky,.dust,.orbit,.globe,.land{position:absolute;inset:0;overflow:hidden;outline:none}
-.field{cursor:grab;touch-action:none}
+.field{cursor:grab;touch-action:none;-webkit-touch-callout:none}
 .field:active{cursor:grabbing}
 .sky{inset:-110px;background:linear-gradient(#03081725,#04091352),url(/first-light/veil.webp) center/cover}
 .dust{
@@ -61,9 +61,14 @@
 .ship>div+div{position:absolute;width:62%;right:72%;bottom:75%}
 .ship>div:nth-child(3){top:75%;bottom:auto}
 .ship>div:nth-child(4){top:19%;right:136%;bottom:auto}
+.ship>div:nth-child(5){top:19%;right:207%;bottom:auto}
+.ship>div:nth-child(2){transform:translate(calc(-48% * var(--sweep,0)),calc(-58% * var(--sweep,0)))}
+.ship>div:nth-child(3){transform:translate(calc(-48% * var(--sweep,0)),calc(58% * var(--sweep,0)))}
+.ship>div:nth-child(n+4){transform:translateX(calc(-96% * var(--sweep,0)))}
+.ship[data-boost]>div::before{filter:brightness(1.45)}
 .ship>div::before{
   content:"";position:absolute;right:81%;top:43%;width:125%;height:14%;z-index:-1;
-  transform-origin:right;transform:scaleX(var(--burn,.14));background:linear-gradient(90deg,transparent,#2cc2ff80,#b9fffe);
+  transform-origin:right;transform:scaleX(var(--burn,.14));background:linear-gradient(90deg,transparent,var(--trail),#efffff);
   clip-path:polygon(0 50%,100% 0,100% 100%);
 }
 .bearing{margin:-9px;width:18px;height:18px;background:var(--amber);clip-path:polygon(0 0,100% 50%,0 100%,24% 50%)}
@@ -90,7 +95,14 @@
 }
 .radar [data-speed]{display:inline-block;width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 .radar i,.radar b{position:absolute;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%)}
-.radar div{position:absolute;inset:0}
+.radar [data-locator]{position:absolute;inset:0}
+.radar .engine{display:flex;align-items:center;gap:6px;color:#b4d8f7;font:10px var(--mono);text-shadow:0 1px 2px #000}
+.radar .engine span{flex:1;background:#1f3551}
+.radar .engine :is(i,b){display:block;position:static;width:auto;height:auto;border:0;transform:none;box-shadow:none;border-radius:0;background:none}
+.radar .engine [data-fuel]{height:4px;background:var(--mint);transform-origin:left}
+.radar .engine [data-hot]{background:var(--amber)}
+.engine:has([data-assist]) b{font-size:0}
+.engine:has([data-assist]) b::after{content:"Assist";font-size:10px}
 .radar b{top:0;left:0;width:16px;height:16px;border:1px solid #fff;box-shadow:0 0 6px #8bffcdaa;background:#8bffcd3d}
 .radar small,.tips{color:#d6e6fa;text-shadow:0 1px 3px #020917;font:12px/1.85 var(--mono)}
 .tips,.scale{left:var(--pad)}
@@ -110,16 +122,21 @@
   position:absolute;inset:auto 0 0;padding:6px var(--pad);min-height:var(--deck);
   background:#050e1ef7;border-top:1px solid #26405c;gap:8px;
 }
-.bar output span,.target button span{display:inline-block}
+.bar output>span,.target button span{display:inline-block}
+.touch{display:none}
+@media(any-pointer:coarse){
+  .touch{display:inline}
+  .mouse{display:none}
+}
 .bar output{flex:1;font:12px/1.5 var(--mono);color:#bfd4eb}
 .bar button{background:transparent;border-color:transparent;border-radius:2px;color:#d3e5fa}
 .bar button:hover:enabled{color:var(--mint);background:#103039}
-.orbit{background:linear-gradient(#020814be,transparent 32%,transparent 66%,#020814cb),url(/first-light/veil.webp) center/cover,#060d19;display:flex;flex-direction:column;justify-content:end;align-items:center;padding-bottom:calc(var(--deck) + 16px);container-type:size}
+.orbit{touch-action:none;background:linear-gradient(#020814be,transparent 32%,transparent 66%,#020814cb),url(/first-light/veil.webp) center/cover,#060d19;display:flex;flex-direction:column;justify-content:end;align-items:center;padding-bottom:calc(var(--deck) + 16px);container-type:size}
 .land svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100cqw,230cqh);max-width:none}
 .orbit:after,.field:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 56%,#040919cf 75%,#020814 95%)}
 .field:after{background:linear-gradient(transparent 62%,#050e1ea6 85%,#050e1e 98%)}
 .space .back{position:absolute;top:87px;left:var(--pad);gap:4px;background:#071524d9}
-.space .descend{position:absolute;inset:45% auto auto 50%;width:65cqmin;translate:-50% -50%;aspect-ratio:1;background:none;border:none;border-radius:50%;cursor:zoom-in}
+.space .descend{touch-action:none;position:absolute;inset:45% auto auto 50%;width:65cqmin;translate:-50% -50%;aspect-ratio:1;background:none;border:none;border-radius:50%;cursor:zoom-in}
 .orbit[data-view=surface] .descend{cursor:zoom-out}
 .location,.commands{position:relative;text-align:center;z-index:1;max-width:96%}
 .location{text-shadow:0 1px 4px #02050e,0 0 12px #02050e;pointer-events:none;margin-bottom:14px}
@@ -142,10 +159,14 @@
   .globe[data-arriving=true],.land,.field[data-intro=true]{animation:approach 800ms cubic-bezier(.2,.8,.2,1) both}
   .globe{transform-origin:50% 45%}
   .land{animation-name:descent}
+  .orbit[data-view=surface] .globe{animation:dive 750ms cubic-bezier(.2,.8,.2,1) both}
+  .orbit[data-view=orbit] .globe[data-arriving=false]{animation:rise 600ms cubic-bezier(.2,.8,.2,1) both}
   .field[data-intro=true]{animation-name:launch}
 }
 @keyframes approach{from{transform:translate(var(--dx,0px),var(--dy,0px)) scale(var(--size,.28))}to{transform:none}}
-@keyframes descent{from{clip-path:circle(24% at 50% 45%);transform:scale(.76)}to{clip-path:circle(80% at 50% 45%);transform:none}}
+@keyframes dive{to{opacity:0;transform:scale(3.2)}}
+@keyframes rise{from{opacity:.4;transform:scale(2.8)}}
+@keyframes descent{0%{opacity:0;clip-path:circle(0% at 50% 45%);transform:scale(.5)}22%{opacity:.55}to{opacity:1;clip-path:circle(80% at 50% 45%);transform:none}}
 @keyframes launch{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:scale(1)}}
 @media(max-width:970px){
   .tips{display:none}
@@ -240,14 +261,31 @@
  @keyframes pickup{0%{transform:translateY(24px);opacity:0}18%,80%{transform:none;opacity:1}100%{transform:translateY(-12px);opacity:0}}
 }
 .radar [data-pip=yard]{background:var(--mint)}
-.scale .find{color:var(--amber);width:auto;padding:0 11px;font-size:14px}
+.scale .find,.scale .scan{display:block;color:var(--amber);width:100%;padding:0;font-size:14px;grid-row:2;grid-column:1/-1}
+.scale .scan{grid-row:3;color:var(--mint)}
+.scale>button[aria-label^="Zoom"]{grid-row:1}
+.scale{grid-template-columns:44px 44px}
+.space[data-scan] .scan{border-color:var(--mint);background:#12373a}
+.space[data-scan] .bar output+output{display:none}
+.space:not([data-scan]) .radar [data-pip=gate]{display:none}
+.space[data-scan] .radar [data-pip=gate]{background:#e1aaff;outline:1px solid #e1aaff;outline-offset:2px}
+.space[data-scan] .radar [data-threat=true]{outline:2px solid #ff9c83;outline-offset:2px}
+.field[data-pinging] :is([data-hostile],[data-threat=true]){filter:drop-shadow(0 0 6px #ff6233)}
+.field[data-pinging] [data-threat=true]::before{opacity:1;color:#ff845e}
+.field[data-pinging] .object:not([data-contact=patrol]){outline:1px dashed var(--amber)}
+.pulse{position:absolute;left:50%;top:47%;width:160vmax;aspect-ratio:1;translate:-50% -50%;opacity:0;border-radius:50%;pointer-events:none;border:2px solid var(--mint);background:radial-gradient(closest-side,transparent 85%,#8affcf25)}
+@media(max-width:800px),(max-height:500px){
+  .scale .find,.scale .scan{display:inline-grid;order:1;width:44px;font-size:13px;text-transform:capitalize}
+  .scale .find span{display:none}
+  .radar button{height:64px}
+  .scale:not(:has(.find)) .scan{width:92px}
+}
 .goal{display:none}
 @media(max-width:800px){
   .status{display:grid;gap:2px;padding-top:7px;grid-template-columns:minmax(0,490px)}
   .status .goal{display:block;grid-row:2;text-align:center;font-size:11px;color:var(--mint)}
   .space .back,.scale,.radar{top:78px}
   .scale{display:flex;flex-wrap:wrap;width:92px}
-  .scale .find{order:1;width:92px}
   .object span{font-size:10px}
    .object:not(:hover,:focus-visible,[data-lock]) span{display:none}
   .message{top:83px}
@@ -274,7 +312,6 @@
   .bar button{padding:3px 7px;font-size:13px}
   .space .scale,.space .radar{top:auto;bottom:calc(var(--deck) + 8px)}
   .space .scale{display:flex;flex-wrap:wrap;width:92px;gap:4px}
-  .scale .find{order:1;width:92px}
   .radar button{width:106px;height:72px}
   .radar small{font-size:10px}
   .space .target{bottom:calc(var(--deck) + 5px);min-width:0;width:min(calc(100vw - 252px),440px);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}

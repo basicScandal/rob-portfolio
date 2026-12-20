@@ -1,0 +1,52 @@
+.zones,.shadow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.zones [data-front]{position:absolute;left:0;top:0;translate:-50% -50%;font:11px/1.3 var(--mono);white-space:nowrap}
+.shadow{background:linear-gradient(120deg,#12001e,transparent 62%),repeating-linear-gradient(175deg,#752db925 0 1px,transparent 2px 9px);opacity:var(--depth)}
+.cloud,.flare{width:calc(290px * var(--unit));aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse,#9972ec45,transparent 70%)}
+.cloud:before,.flare:before{content:"";position:absolute;inset:15%;border-radius:50%;border:1px dashed #c082ee88;rotate:-24deg;scale:1 .6}
+.flare{background:radial-gradient(closest-side,#ffce69a1 0%,#ff652040 35%,transparent)}
+.flare:before{border-color:#ff996366}
+.void{width:90px;aspect-ratio:1;border-radius:50%;background:radial-gradient(#000 38%,#9e76f980 41%,#2b114ba1 50%,transparent 70%)}
+.sentinel,.enemy,.sos,.ore{color:#ffc392;text-shadow:0 1px 4px #030716;background:#040916c4;padding:2px 4px}
+.sentinel,.sos,.ore{margin-top:-33px}
+.sentinel{color:#e2b4ff;margin-top:-41px}
+.ore{opacity:.8}
+.sos{color:#85ffdc}
+.path{width:3px;height:3px;border-radius:50%;background:#ffac89}
+.zones button.enemy{pointer-events:auto;width:52px;min-height:44px;background:none;border:0;padding:0;opacity:.92}
+.zones button.enemy[inert]{pointer-events:none;opacity:.16}
+.zones button.enemy:is(:hover,:focus-visible){opacity:1;outline:1px dashed #ffc392}
+.enemy span{display:block;position:absolute;top:90%;left:50%;translate:-50%;background:#060915cc;padding:1px 4px}
+.ring{width:70px;aspect-ratio:1;border-radius:50%;border:1px dashed #ff976b}
+.dispatch{position:absolute;left:50%;translate:-50% 0;top:78px;display:flex;gap:6px;z-index:4}
+.dispatch button{font-size:14px;color:#bceaff;background:#061525ee;padding:7px 12px;white-space:nowrap}
+.dispatch button[data-alarm=true]{color:#ffcf90}
+.dispatch button+button{color:var(--mint)}
+.signals{max-width:720px;margin:auto}
+.signals button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;margin-top:8px}
+.signals small{text-align:right}
+.signals p{margin:6px 0 14px}
+.crisis{background:linear-gradient(100deg,#171034d9,#23113a9e),url(/first-light/veil.webp) center/cover;border:1px solid #815ab5;padding:16px;margin-top:20px}
+.crisis h3{margin-top:0;color:#edc7ff}
+.clock{display:flex;gap:4px;margin:16px 0}
+.clock i{flex:1;height:5px;background:#57436f}
+.clock i[data-past=true]{background:#e1a3ff}
+@media(max-width:800px),(max-height:500px){
+ .dispatch{gap:3px;left:calc(50% - 8px)}
+ .dispatch button{padding:4px 7px;font-size:13px}
+ .dispatch button span{display:none}
+ .dispatch button[data-alarm=true]:after{content:" •"}
+ .signals button{font-size:14px}
+ .signals small{font-size:11px}
+ .zones [data-front]{font-size:10px}
+}
+@media(max-width:375px) and (min-height:501px){
+ .dispatch{flex-direction:column}
+ .dispatch button{padding-inline:4px}
+}
+@media(max-height:500px){.dispatch{top:43px;left:20%}}
+@media(prefers-reduced-motion:no-preference){
+ .cloud:before,.flare:before{animation:wind 9s linear infinite}
+ @keyframes wind{to{transform:rotate(360deg)}}
+ .enemy svg{animation:travel 4s ease-in-out infinite alternate}
+ @keyframes travel{from{transform:translateX(-9px)}to{transform:translateX(9px)}}
+}

@@ -5,6 +5,9 @@ import {ArrowLeft,Volume2,VolumeX} from "lucide-react";
 import {display,Fullscreen} from "../FlightDeck";
 import {Archive,Log,paints,ReportView} from "./Archive";
 import {Battle,Shipyard} from "./Fleet.tsx";
+import {rumble} from "./Device";
+import {Signals} from "./Front";
+import {begin,goals,theatre,week} from "./voyage";
 import {Departure,type Launch} from "./Departure";
 import {Bridge,Embassy,Laboratory,type Panel} from "./Orders";
 import {create,play,reason} from "./engine";
@@ -18,9 +21,11 @@ import s from "./beyond.module.css";
 
 const navigation=(f:File):Panel=>!f.game?"New game":f.fight!==null?"Battle":f.game.ending?"Report":"Map";
 function invitation(q:URLSearchParams):Launch {
-  const mode=modes.find(m=>m===q.get("mode"))??"Frontier";
+  const mode=modes.find(m=>m===q.get("mode"))??(q.has("chart")?"Frontier":"The Silence");
   const seed=cleanSeed(q.get("seed")??"");
-  return {mode,seed:mode==="Daily"?(/^\d{4}-\d{2}-\d{2}$/.test(seed)&&seed<=daily()?seed:daily()):seed||randomSeed(),civ:Number(q.get("civ"))&3};
+  const goal=goals.find(x=>x===q.get("goal"));
+  const calendar=mode==="Weekly"?week():daily();
+  return {mode,goal,charter:q.get("orri")==="1",seed:mode==="Daily"||mode==="Weekly"?(/^\d{4}-\d{2}-\d{2}$/.test(seed)&&seed<=calendar?seed:calendar):seed||randomSeed(),civ:Number(q.get("civ"))&3};
 }
 // Reserve the static launch screen for new players, without flashing it on resume.
 const resumeCheck = `try {
@@ -30,7 +35,7 @@ const resumeCheck = `try {
     setTimeout(()=>delete s.dataset.resume,2500);
   }
 } catch {}`;
-const defaultSetup:Launch={mode:"Frontier",seed:"",civ:0};
+const defaultSetup:Launch={mode:"The Silence",seed:"",civ:0};
 
 export function Beyond(){
   const [file,show]=useState(blank);
@@ -53,6 +58,7 @@ export function Beyond(){
   const game=file.game;
   const returning=navigation(file);
 
+  const veteran=file.archive.totals.some(t=>t.wins>0);
   const active=!!game&&!game.ending&&!conflict&&panel!=="New game"&&panel!=="Records";
   const save=useCallback((f:File)=>{
     current.current=f;
@@ -69,7 +75,7 @@ export function Beyond(){
       if(f.game&&f.fight===null)course.current=resume(f.view,f.game.worlds.length);
       current.current=f;show(f);
       choose(f.fight??f.game?.position??0);
-      if(!params.has("seed")&&!params.has("chart"))view(navigation(f));
+      if(!params.has("seed")&&!params.has("mode")&&!params.has("chart"))view(navigation(f));
     }catch{alert("Could not read the saved galaxy. Launching a new expedition replaces that save.");}
     start(true);
     const changed=(event:StorageEvent)=>{if(event.key===key)block(true);};
@@ -119,8 +125,8 @@ export function Beyond(){
       focus.current?.focus({preventScroll:true});
     }
   }
-  function launch({mode,seed,civ}:Launch){
-    const fresh=create(mode,seed,civ);
+  function launch({mode,seed,civ,goal,charter}:Launch){
+    const fresh=begin(create(mode,seed,civ),goal,veteran,charter);
     course.current=null;
     try{localStorage.removeItem("theoradical.beyond.combat.v1");}catch{}
     window.history.replaceState(null,"",location.pathname);
@@ -131,15 +137,23 @@ export function Beyond(){
     if(!game || current.current.game!==game)return;
     const next=play(game,move);
     if(next===game)return;
+    if(["recover","battle","scout","mission"].includes(move.type))rumble();
     if(chart||move.type==="challenge"||move.type==="battle"||move.type==="build")course.current=null;
     const f=record(file,next);
+    if(next.voyage?.duel){
+      try{localStorage.removeItem("theoradical.beyond.combat.v1");}catch{}
+      save({...f,fight:0});view("Battle");choose(0);notify("");setChart(false);
+      window.scrollTo({top:0,behavior:"instant"});focus.current?.focus({preventScroll:true});
+      return;
+    }
     let target=next.position;
     if(move.type==="challenge"){
       const revealed=next.worlds.findIndex((w,i)=>w.seen&&w.owner===move.civ&&!game.worlds[i].seen);
       if(revealed>=0)target=revealed;
-    } else if("civ" in move || move.type==="answer" || move.type==="wait"||move.type==="recover")target=at;
+    } else if("civ" in move || move.type==="answer" || move.type==="wait"||move.type==="recover"||move.type==="mission"||move.type==="crew")target=at;
     else if(move.type==="build")target=0;
     if(move.type==="battle")target=move.at;
+    if(next.worlds[target].dark)target=0;
     choose(target);
     ping(move.type==="scout"?next.worlds[target].name:move.type==="settle"?"Colony":move.type==="terraform"?"Rainfall":move.type==="build"?"Launched":"");
     build(move.type==="build");
@@ -147,7 +161,7 @@ export function Beyond(){
     open(next.ending?"Report":"Map");
     const medal=f.archive.badges.find(b=>!file.archive.badges.includes(b));
     if(medal)notify(medal+" · New hull paint unlocked");
-    else if(move.type==="recover")notify(next.log.at(-1)??"");
+    else if(move.type==="recover"||move.type==="mission")notify(next.log.at(-1)??"");
     else if(move.type==="answer"&&game.event)notify(game.event.title+" · "+next.log.at(-1));
     radio.sound(next.won?"win":next.event?"radio":move.type==="scout"?"move":"scan");
     if(panel==="Map") requestAnimationFrame(()=>{
@@ -164,6 +178,7 @@ export function Beyond(){
   return <main className={s.game+" "+display.variable} onKeyDown={e=>{
     if(panel!=="Map"||!e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.repeat||conflict)return;
     const commands:Record<string,Panel>={R:"Research",S:"Shipyard",D:"Diplomacy",L:"Log"};
+    if(flying&&!game?.event&&["S","D"].includes(e.key.toUpperCase()))return;
     const dest=commands[e.key.toUpperCase()];
     if(dest&&(!game?.event||dest==="Log")){e.preventDefault();open(dest);}
   }}>
@@ -186,20 +201,22 @@ export function Beyond(){
     <noscript>Enable JavaScript to play, or <a href="/">return to Rob’s profile</a>.</noscript>
     <div ref={focus} tabIndex={-1} className={flying||panel==="Battle"?f.screen:panel==="Map"?s.board:panel==="New game"?s.entry:s.page}>
       {conflict?<p>This campaign changed in another tab. <a href="/beyond">Reload the saved galaxy</a></p>:<>
-        {panel==="New game" && <Departure key={ready?"active":"boot"} initial={initial} last={game} ready={ready} launch={launch} orri={orri} resume={()=>open(returning)}/>}
+        {panel==="New game" && <Departure key={ready?"active":"boot"} initial={initial} veteran={veteran} last={game} ready={ready} launch={launch} orri={orri} resume={()=>open(returning)}/>}
         {panel==="Records" && <Archive archive={file.archive}/>}
         {game && args && <>
           {flying && <Flight {...args} position={course} open={open} at={at} choose={choose} intro={intro} building={building}
             notice={warning||note} chart={toggleChart} sound={radio.sound}/>}
           {panel==="Map" && chart && <Bridge {...args} echo={echo} open={open} at={at} choose={i=>{course.current=null;choose(i);}} intro={intro} building={building}/>}
+          {panel==="Signals"&&<Signals {...args}/>}
           {panel==="Log" && <Log game={game}/>}
           {panel==="Diplomacy" && <Embassy {...args} at={at}/>}
           {panel==="Research" && <Laboratory {...args}/>}
           {panel==="Shipyard" && <Shipyard {...args} paints={paints.filter((_,i)=>file.archive.badges.includes(awards[i][0]))}/>}
-          {panel==="Battle" && <Battle {...args} at={file.fight??at} sound={radio.sound}/>}
+          {panel==="Battle" && <Battle game={theatre(game)} act={act} at={file.fight??at} sound={radio.sound}/>}
           {panel==="Report" && <>
             <ReportView report={game}/>
-            <div className={s.tabs}><button type="button" className={s.primary} onClick={()=>open("New game")}>New game</button>
+            <div className={s.tabs+" "+s.again}><button type="button" className={s.primary} onClick={()=>launch({mode:game.mode==="Daily"||game.mode==="Weekly"?"Frontier":game.mode,seed:randomSeed(),civ:game.civ,goal:game.voyage?.goal,charter:game.voyage?.charter})}>Play again · New galaxy</button>
+              <button type="button" onClick={()=>open("New game")}>New game</button>
               <button type="button" onClick={()=>open("Records")}>Records</button><a href="/">Rob’s profile</a></div>
           </>}
         </>}

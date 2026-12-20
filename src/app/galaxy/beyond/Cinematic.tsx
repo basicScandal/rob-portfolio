@@ -6,6 +6,7 @@ import {strike,belt,exhaust} from "./ordnance";
 import {automatic,doctrines,shot,x,y,type Combat,type Forces,type Outcome} from "./fleet.ts";
 import type {Game} from "./model";
 import {civilizations} from "./records";
+import {captainName,rank} from "./crew.ts";
 import css from "./cinematic.module.css";
 
 type Brush = CanvasRenderingContext2D;
@@ -19,7 +20,7 @@ const marks=[.15,.415,.55,.817];
 type Props={
   initialBeat:number; initialSpeed:number; checkpoint:(phase:number,speed:number)=>void;
   game:Game; at:number; f:Forces; c:Combat; price:string; saved:boolean;
-  paused:boolean; sound:(name:string)=>void; play:(choice:"auto"|"round")=>void;
+  wear:number; paused:boolean; sound:(name:string,pan?:number,endPan?:number)=>void; play:(choice:"auto"|"round")=>void;
   change:(mode:"playing"|"paused"|"manual")=>void; close:(result:Outcome)=>void;
 };
 function Gauge({name,hp,max}:{name:string;hp:number;max:number}) {
@@ -29,7 +30,15 @@ function Gauge({name,hp,max}:{name:string;hp:number;max:number}) {
   </div>;
 }
 
-export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,close,initialBeat,initialSpeed,checkpoint}:Props) {
+// Clip the original pixel hull along two fracture lines on a fatal volley.
+// The playhead animates each piece, so pause, speed changes and resume stay exact.
+function Hull({civ,hull,paint,broken}:{civ:number;hull:string;paint?:string;broken:boolean}){
+  const vessel=<Vessel civ={civ} hull={hull} paint={paint}/>;
+  if(!broken)return vessel;
+  return <span className={css.hull}>{[0,1,2].map(i=><span key={i}>{vessel}</span>)}</span>;
+}
+
+export function Cinematic({game,at,f,c,price,wear,paused,saved,sound,play,change,close,initialBeat,initialSpeed,checkpoint}:Props) {
   const [speed,setSpeed]=useState(initialSpeed);
   const [beat,setBeat]=useState(initialBeat);
   const time=useRef(marks[initialBeat-1] ?? 0);
@@ -38,6 +47,7 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
     setSpeed(value);
     checkpoint(beat,value);
   }
+  const camera=useRef<HTMLDivElement>(null);
   const scene=useRef<HTMLDivElement>(null);
   const canvas=useRef<HTMLCanvasElement>(null);
   const ally=useRef<HTMLDivElement>(null);
@@ -45,6 +55,10 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
   const report=useRef<HTMLHeadingElement>(null);
   const {command,next}=automatic(c,f);
   const world=game.worlds[at], enemy=world.owner;
+  const duel=game.voyage?.duel;
+  const paint=duel==="The Silence"?"#e3a5ff":duel==="Guardian"?"#ffdc77":duel==="Pirates"?"#ff6d55":"";
+  const captain=captainName(f.lead);
+  const death=!next.enemy ? .415 : !next.hp ? .817 : 0;
   const screened=shot(c,f,"Laser").reason==="Blocked";
   const movedBehindCover=shot(next,f,"Laser").reason==="Blocked";
   const doctrine=f.rules===2?enemy:-1;
@@ -58,13 +72,14 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
   const cue=useEffectEvent((stage:number)=>{
     setBeat(stage);
     checkpoint(stage,speed);
-    if(stage===1) sound(command==="Fighters" ? "move" : command==="Laser" ? "laser" : "missile");
-    if((stage===2 && !next.enemy)||(stage===4 && !next.hp)) sound("loss");
-    if(stage===3 && next.hp<c.hp) sound(counter==="Laser" ? "laser" : "missile");
+    if(stage===1) sound(typeof command==="number"?"move":command.toLowerCase(),-.68,.52);
+    if(stage===2&&next.enemy<c.enemy)sound(next.enemy?"impact":"rupture",.59);
+    if(stage===3&&next.hp<c.hp)sound(counter.toLowerCase(),.68,-.52);
+    if(stage===4&&next.hp<c.hp)sound(next.hp?"impact":"rupture",-.59);
   });
   const draw=useEffectEvent((t:number,reduced:boolean,w:number,h:number,ctx:Brush|null)=>{
     if(!ally.current || !foe.current)return;
-    const scale=Math.min(w/860,h/520,1.7);
+    const scale=Math.max(.01,Math.min(w/740,h/490,1.7));
     const mobile=w<h*.92;
     const compact=h<445;
     const phase=reduced ? 0 : c.round-1+t;
@@ -86,6 +101,15 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
         y:h*((compact ? .42 : .46)-shift+offsetY*(compact ? .55 : 1)),roll:evade*.21*sign};
     }
     const a=position(false),b=position(true);
+    if(camera.current){
+      // Track the shot without moving the HUD. The zoom never reveals a stage edge.
+      const track=(at:number)=>reduced||result ? 0 : smooth((t-at+.19)/.24)*(1-smooth((t-at-.04)/.18));
+      const toRight=next.enemy<c.enemy ? track(.415):0;
+      const toLeft=next.hp<c.hp ? track(.817):0;
+      const push=(toLeft+toRight)*(death ? .21 : .085);
+      const focus=toRight>toLeft?b:a;
+      camera.current.style.transform=`translate3d(${(w/2-focus.x)*push}px,${(h/2-focus.y)*push}px,0) scale(${1+push})`;
+    }
     const angle=Math.atan2(b.y-a.y,b.x-a.x);
     for(const rival of [false,true]){
       const node=rival ? foe.current : ally.current;
@@ -95,7 +119,12 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
       const hurt=rival ? next.enemy<c.enemy : next.hp<c.hp;
       const kick=!hurt || reduced || hit<0 || hit>.13 ? 0 : Math.sin(hit*45)*(rival?1:-1)*8*scale;
       node.style.transform=`translate3d(${p.x+kick}px,${p.y}px,0) translate(-50%,-50%) rotate(${angle+p.roll}rad) scaleX(${rival?-1:1})`;
-      node.style.opacity=dead?"0":String((rival?!next.enemy:!next.hp) && !reduced ? 1-smooth(hit/.17) : 1);
+      const broken=rival?!next.enemy:!next.hp;
+      if(broken){
+        const k=reduced?0:clamp(hit/.21);
+        node.style.setProperty("--split",String(1-(1-k)**2));
+        node.style.opacity=dead?"0":String(1-smooth((k-.38)/.62));
+      }else node.style.opacity="1";
     }
     if(!ctx) return;
     ctx.clearRect(0,0,w,h);
@@ -134,10 +163,11 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
     };
     function tick(now:number){
       const before=time.current;
-      time.current+=Math.min(now-last,240)*speed/(c.round===1?5100:4200);
+      const slow=death&&!motion.matches&&before>death-.035&&before<death+.1;
+      time.current+=Math.min(now-last,240)*speed*(slow ? .51 : 1)/(c.round===1?5100:4200);
       last=now;
       for(const [i,mark] of marks.entries()) if(before<mark && time.current>=mark)cue(i+1);
-      if(time.current>=1){advance();return;}
+      if(time.current>=(death===.415 ? .82 : 1)){advance();return;}
       drawNow();
       if(motion.matches)timer=window.setTimeout(()=>tick(performance.now()),120);
       else frame=requestAnimationFrame(tick);
@@ -162,12 +192,27 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
       document.removeEventListener("visibilitychange",sync);
       motion.removeEventListener("change",sync);
     };
-  },[paused,result,speed,c.round]);
+  },[paused,result,speed,c.round,death]);
   useEffect(()=>{
     const layer=canvas.current;
     return ()=>{if(layer) layer.width=layer.height=0;};
   },[]);
   useEffect(()=>{if(result) report.current?.focus({preventScroll:true});},[result]);
+
+  const hotkeys=useEffectEvent((e:KeyboardEvent)=>{
+    if(e.defaultPrevented||e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
+    const k=e.key.toLowerCase();
+    if(k==="p"||(k===" "&&!(e.target instanceof Element&&e.target.closest("button,a,input,summary")))){
+      e.preventDefault();change(paused?"playing":"paused");
+    }else if(k==="c")change("manual");
+    else if(k==="v")speedUp();
+  });
+  useEffect(()=>{
+    if(result)return;
+    const press=(e:KeyboardEvent)=>hotkeys(e);
+    window.addEventListener("keydown",press);
+    return ()=>window.removeEventListener("keydown",press);
+  },[result]);
 
   const disabled=result || paused;
   const message=result ? c.log : paused ? "Battle paused" :
@@ -176,39 +221,42 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
     beat<3 ? (next.enemy<c.enemy?"Direct hit · −"+(c.enemy-next.enemy)+" rival hull":"Formation shifted") :
     beat<4 && next.enemy ? (next.hp<c.hp?"Incoming "+counter.toLowerCase():["Advancing","Wing flanking","Closing fast","Screen repairing hull"][doctrine]??"Rival maneuver") : next.log;
   return <section className={css.watch} aria-label="Fleet battle" data-still={!!disabled}>
-    <div className={css.scene} aria-hidden="true" ref={scene}>
+    <div className={css.scene} data-silence={duel==="The Silence"} aria-hidden="true" ref={scene}>
+      <div ref={camera} className={css.camera}>
       <div className={css.planet} style={{backgroundImage:"url(/first-light/"+maps[world.kind]+".png)"}}/>
       <div ref={ally} className={css.formation}>
-        <Vessel civ={game.civ} hull={f.lead.hull} paint={f.lead.paint}/>
+        <Hull civ={game.civ} hull={f.lead.hull} paint={f.lead.paint} broken={!next.hp}/>
         {game.ships.filter(s=>s.id!==f.lead.id).slice(0,4).map(ship=><div key={ship.id}>
           <Vessel civ={game.civ} hull={ship.hull} paint={ship.paint}/>
         </div>)}
       </div>
       <div ref={foe} className={css.formation} data-doctrine={doctrine}>
-        <Vessel civ={enemy} hull={f.power>=6?"Cruiser":"Frigate"}/>
+        <Hull civ={enemy} hull={f.power>=6||duel==="The Silence"?"Cruiser":"Frigate"} paint={paint} broken={!next.enemy}/>
         <div><Vessel civ={enemy} hull="Scout"/></div>
         <div><Vessel civ={enemy} hull="Scout"/></div>
       </div>
       <canvas ref={canvas}/>
+      </div>
     </div>
     <div className={css.heading}>
       <Gauge name={f.lead.name} hp={beat>=4?next.hp:c.hp} max={f.hp}/>
       <div className={css.location}><h2>{world.name} orbit</h2><span>Round {c.round-Number(!!result)}{doctrine>=0&&" · "+doctrines[doctrine]}</span></div>
-      <Gauge name={civilizations[enemy][1]} hp={beat>=2?next.enemy:c.enemy} max={f.enemy}/>
+      <Gauge name={duel??civilizations[enemy][1]} hp={beat>=2?next.enemy:c.enemy} max={f.enemy}/>
     </div>
     {result ? <div key="result" className={css.end}>
       <h2 ref={report} tabIndex={-1}>{result==="win"?"Orbit secured":"Formation broken"}</h2>
-      <p>{result==="win"?"Claim "+world.name+" for your empire. −3 trust.":"Your crew must fall back. You "+price+"."}</p>
+      <p>{result==="win"?(duel?duel+" repelled.":"Claim "+world.name+" for your empire. −3 trust."):"Your crew must fall back. You "+price+"."}
+        {!!wear&&" Hull wear "+wear+" · Collect income to repair."}</p>
       <button className={css.take} type="button" onClick={()=>close(result)}>Return to map · 1 turn</button>
     </div> : <div key="orders" className={css.deck}>
-      <output>{message}</output>
+      <output>{paused&&captain?rank(f.lead)+" · Captain "+captain+" · Paused":message}</output>
       <div className={css.buttons}>
-        <button type="button" onClick={()=>change(paused?"playing":"paused")}>{paused?"Resume":"Pause"}</button>
-        <button type="button" title="Playback speed" onClick={speedUp}>{speed}×</button>
-        <button className={css.take} type="button" onClick={()=>change("manual")}>Take command</button>
+        <button type="button" aria-keyshortcuts="P" title="Pause or resume (P)" onClick={()=>change(paused?"playing":"paused")}>{paused?"Resume":"Pause"}</button>
+        <button type="button" aria-keyshortcuts="V" title="Playback speed (V)" onClick={speedUp}>{speed}×</button>
+        <button className={css.take} type="button" aria-keyshortcuts="C" title="Take command (C)" onClick={()=>change("manual")}>Take command</button>
         <button type="button" onClick={()=>play("auto")}>Skip</button>
       </div>
-      <small>1 turn · Win at −3 trust · On defeat, {price}.</small>
+      <small>1 turn · {duel?"Repel the threat":"Win at −3 trust"} · On defeat, {price}.</small>
     </div>}
     {!saved && <p role="alert">Storage unavailable. Leaving resets the battle.</p>}
   </section>;

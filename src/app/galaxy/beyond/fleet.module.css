@@ -77,6 +77,41 @@
 .form output span { display:block; color:var(--amber); }
 .actions button { flex-grow:1; min-height:44px; }
 .yard button.primary:enabled,.battle button.primary { background:var(--signal); color:#061929; font-weight:bold; }
+.sections,.maintenance{display:flex;flex-wrap:wrap;gap:6px}
+.sections{margin-block:4px 8px}
+.sections button,.maintenance button{padding:6px 10px;font-size:14px;flex:auto}
+.maintenance{margin-top:14px}
+.roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.roster button{display:grid;justify-items:center;align-content:start;gap:4px;padding:12px 5px;line-height:1.4}
+.roster svg{width:60px}
+.roster small,.roster b,.relic{display:block;font:13px/1.55 var(--flight-font);color:var(--signal)}
+.roster small+small,.relic{color:var(--amber)}
+.roster b{color:#eef4fe}
+.relic{padding-bottom:10px;font-size:15px}
+.crew .form h3{margin:0;font-size:20px}
+@media(max-width:760px){
+  .crew .bay{grid-template-columns:104px 1fr;padding:2px 8px}
+  .crew .bay>div{width:92px}
+  .crew .bay span{font-size:11px}
+  .crew .maintenance{margin-top:8px}
+  .crew .form h3{font-size:18px}
+}
+@media(max-width:480px){
+  .sections button{font-size:13px;padding:6px}
+  .roster button{font-size:14px;padding:7px 3px}
+  .roster svg{width:44px}
+  .roster small{font-size:12px}
+  .yard .form{gap:8px}
+  .yard p{font-size:13px}
+}
+@media(max-height:760px) and (max-width:760px){
+  .crew .bay{display:none}
+  .crew .form h3{display:none}
+  .crew .roster button{grid-template-columns:32px 1fr;align-items:center;gap:2px;text-align:left}
+  .crew .roster svg{width:32px}
+  .crew .roster small{line-height:1.35}
+  .crew .form .primary{font-size:14px;padding:6px}
+}
 .battle { width:min(100%,988px); margin-inline:auto; padding:16px 24px; }
 .theatre { grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr); gap:24px; }
 .battle fieldset,.swatches { min-width:0; border:0; padding:0; margin:0; }

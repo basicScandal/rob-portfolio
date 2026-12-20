@@ -86,7 +86,7 @@ export function diplomacy(g:Game,m:Extract<Move,{civ:number}>) {
       message="Treaty signed. +1 data per turn.";
       const theirs=g.worlds.filter(w=>w.owner===r.civ);
       if (g.civ===3) {
-        const joint=theirs.length>1 ? theirs[1] : g.worlds.find(w=>w.owner===-1);
+        const joint=theirs.length>1 ? theirs[1] : g.worlds.find(w=>w.owner===-1&&!w.dark);
         if (joint) {
           claim(joint,g.civ);
           message+=" A new Choir colony on "+joint.name+".";
@@ -150,7 +150,7 @@ export function advance(g:Game) {
     r.research+=owned.length+(r.civ===1 ? 2 : 0);
     const threshold=g.techs.includes("Signal Jammer") ? 20 : 10;
     if (Math.floor(before/threshold)<Math.floor(r.research/threshold)) r.power=Math.min(8,r.power+1);
-    if (r.trust<=-2 && g.turn%6===0 && !r.allied) {
+    if (!g.voyage && r.trust<=-2 && g.turn%6===0 && !r.allied) {
       const target=g.worlds.find((w,i)=>i>0&&i!==g.position&&w.owner===g.civ);
       const strength=g.ships.reduce((n,s)=>n+s.power,0);
       if (target && strength<r.power) {
@@ -161,6 +161,7 @@ export function advance(g:Game) {
         continue;
       }
     }
+    if (g.voyage) continue;
     const interval=[8,12,7,10][r.civ];
     if (owned.length>=4 || (g.turn+r.civ)%interval) continue;
     if (g.turn<=16 && g.worlds.filter(w=>w.owner===-1).length<=2) continue;

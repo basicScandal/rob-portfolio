@@ -1,7 +1,7 @@
 import type { World } from "./model";
 
 export type Point = {x:number;y:number};
-export type Course = Point & {vx:number;vy:number;heading:number;target:number;zoom:number};
+export type Course = Point & {vx:number;vy:number;heading:number;target:number;zoom:number;fuel?:number;hot?:boolean};
 export const bounds=(count:number)=>({x:2048,y:count*96});
 export const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -45,9 +45,36 @@ export function nextSignal(p:Point,stars:Point[],unseen:number[],current:number)
   return order[order.indexOf(current)+1]??-1;
 }
 
+// Hold until the capacitor runs dry, then lock until half full. Flight
+// equipment never affects a campaign turn or a stored navigation order.
+export function burn(p:Course,request:boolean,dt:number) {
+  const fuel=p.fuel??1;
+  const active=request&&!p.hot&&fuel>0;
+  p.fuel=clamp(fuel+clamp(dt,0,.06)*(active?-.56:.31),0,1);
+  if(p.fuel===0)p.hot=true;
+  if(p.fuel>=.5)p.hot=false;
+  return active;
+}
+
+// Only tangential manual passes receive a lift. The multiplier falls back
+// to 1 outside the well and inside the docking circle.
+export function assist(p:Point,input:Point,body:Point){
+  const range=distance(p,body);
+  if(range<=60||range>=200)return 1;
+  const tangent=Math.abs(input.y*(body.x-p.x)-input.x*(body.y-p.y))/(range*(Math.hypot(input.x,input.y)||1));
+  return 1+.58*tangent**3*Math.sin((range-60)*Math.PI/140);
+}
+
+export function gameStick(x:number,y:number){
+  const length=Math.hypot(x,y);
+  if(!(length>.2))return {x:0,y:0};
+  const factor=clamp((length-.2)/.8,0,1)/length;
+  return {x:x*factor,y:y*factor};
+}
+
 // Coordinates are sector units, velocities are units per second. A new helm input
 // cancels autopilot. Flying past a star never issues a campaign order.
-export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number,worldCount=stars.length,mark?:Point) {
+export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number,worldCount=stars.length,mark?:Point,lift=1) {
   const span=bounds(worldCount);
   const elapsed=clamp(dt,0,.05);
   const magnitude=Math.hypot(stick.x,stick.y);
@@ -55,7 +82,7 @@ export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:numb
   const free=p.target===stars.length&&!!mark;
   const destination=free?mark:stars[p.target];
   let dx=stick.x,dy=stick.y;
-  let speed=(boost?680:335)*Math.min(1,magnitude);
+  let speed=(boost?680:335)*Math.min(1,magnitude)*lift;
   if(destination){
     dx=destination.x-p.x;
     dy=destination.y-p.y;
@@ -67,7 +94,7 @@ export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:numb
       p.vx=p.vy=0;p.target=-1;
       return id;
     }
-    speed=Math.min(1060,(range-radius+31)*5.5);
+    speed=Math.min(free&&!boost?580:1060,(range-radius+31)*5.5);
   }
   if(speed>0){
     const angle=Math.atan2(dy,dx);

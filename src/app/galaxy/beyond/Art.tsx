@@ -64,7 +64,20 @@ export const Vessel=memo(function Vessel({civ,hull,paint}:VesselProps){
     plume.poly(beam,x-3,cy-1,x-3,cy+2,x-13,cy+1);
     plume.rect(shine,x-7,cy,4);
   };
-  if(id===0){
+  if(hull==="Corsair"){
+    // Forked bow, swept wings and three gold launch tubes on each spar.
+    craft.poly(shadow,12,3,32,5,40,11,57,10,51,15,31,18,16,8);
+    craft.poly(armor,14,4,31,6,41,12,56,11,52,13,36,17,21,12);
+    craft.poly(trim,22,7,30,7,44,14,38,15);
+    craft.poly(coat,13,3,31,5,38,10,30,7,15,6);
+    craft.rect(shine,42,11,13);
+    for(let i=0;i<3;i++){
+      craft.rect(gunmetal,29+i*4,9+i*2,4,3);
+      craft.rect("#ffbf66",30+i*4,9+i*2,3);
+      craft.rect(shine,32+i*4,9+i*2);
+    }
+    pod(14,5,13);
+  }else if(id===0){
     craft.poly(shadow,12,y,22,y,44,17,34,20,20,12);
     craft.poly(metal,13,y,21,y,43,17,28,15);
     craft.poly(trim,15,y+1,20,y+1,35,16,28,15);
