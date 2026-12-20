@@ -9,7 +9,7 @@ const brief={
   Frontier:["16 systems · 24 turns","Found colonies and make allies. Reach 54 points or ally with all three rivals."],
   Dominion:["24 systems · 42 turns","Control the sector. Build a fleet, defend your colonies and reach 95 points."],
   Daily:["12 systems · 14 turns","One shared galaxy every UTC day. Reach 36 points or ally with all three rivals."],
-  Sandbox:["24 systems · Unlimited","Explore, negotiate and experiment with no victory target or deadline."],
+  Sandbox:["24 systems · Unlimited","Fly without a deadline. Look for fleet signals to meet rivals and watch battles."],
 };
 export type Launch={civ:number;mode:Mode;seed:string};
 export function Departure({last,initial,launch,resume,ready,orri}:{

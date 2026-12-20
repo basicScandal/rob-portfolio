@@ -1,0 +1,129 @@
+.watch {
+  --mint:#93ffe0;
+  --enemy:#ffc58c;
+  position:relative;
+  isolation:isolate;
+  min-height:max(460px,calc(100svh - 62px));
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  align-items:center;
+  color:#f0f6ff;
+  background:#040c1b;
+  text-align:center;
+  padding:clamp(18px,4vh,44px) 4vw max(24px,5svh);
+}
+.scene,.scene canvas,.scene::after {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.scene {
+  z-index:-1;
+  overflow:hidden;
+  background:linear-gradient(95deg,#071c28a6,#06092f18,#2e122552),url("/first-light/veil.webp") center/cover;
+}
+.scene::after {
+  content:"";
+  background:linear-gradient(#030915 0%,#030915bb 12%,transparent 30% 62%,#030915bf 79%,#030915 100%);
+}
+.planet {
+  position:absolute;
+  width:min(105vw,170svh);
+  aspect-ratio:1;
+  top:31%;
+  left:50%;
+  transform:translateX(-50%);
+  background:center/cover;
+  image-rendering:pixelated;
+  opacity:.34;
+  mask-image:linear-gradient(transparent,#000 27%,transparent 60%);
+}
+.formation {
+  width:min(19vw,29svh);
+  position:absolute;
+  left:0;
+  top:0;
+  will-change:transform;
+}
+.formation>div {width:44%; position:absolute; left:-13%; top:-23%; }
+.formation>div:nth-of-type(2) {top:77%}
+.formation>div:nth-of-type(3) {left:26%; top:-44%; width:32%}
+.formation>div:nth-of-type(4) {left:26%; top:114%; width:32%}
+.watch[data-still=true] .formation g {animation-play-state:paused}
+.heading {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;
+  width:min(100%,1220px);
+  gap:clamp(20px,5vw,92px);
+}
+.heading .location h2 { color:#fff; margin:0 0 6px; font-size:clamp(18px,2.2vw,36px); }
+.location span,.gauge span,.deck small {
+  font:13px/1.5 var(--mono,monospace);
+  color:#c1d3e9;
+}
+.gauge { min-width:0; color:var(--mint); }
+.gauge:last-child {color:var(--enemy)}
+.gauge>div:first-child {display:flex; gap:6px; justify-content:space-between; align-items:baseline; margin-bottom:10px}
+.gauge b {
+  font:650 clamp(15px,1.5vw,23px)/1.2 var(--flight-font,system-ui);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.gauge span {white-space:nowrap;min-width:12ch;text-align:right;font-variant-numeric:tabular-nums}
+.location span{display:block;min-width:9ch;font-variant-numeric:tabular-nums}
+.track {
+  height:10px;
+  background:#354155;
+  mask:repeating-linear-gradient(to right,#000 0 calc(5% - 2px),transparent calc(5% - 2px) 5%);
+}
+.track i {display:block; height:100%; background:currentColor; transform-origin:left}
+.deck,.end {
+  width:min(100%,700px);
+  display:grid;
+  justify-items:center;
+  align-content:end;
+  gap:16px;
+}
+.deck output,.end p {font:500 16px/1.4 Inter,system-ui,sans-serif; color:#fff; margin:0}
+.deck output{display:grid;place-items:center;width:100%;min-height:2.8em}
+.buttons button:first-child{min-width:6.9em}
+.buttons button:nth-child(2){min-width:3.2em}
+.buttons {display:flex; justify-content:center; gap:8px; flex-wrap:wrap}
+.watch .buttons button,.watch .end button {font-size:15px; min-height:46px; padding:10px 21px;}
+.watch button.take { background:var(--mint); color:#051527; font-weight:700; border-color:var(--mint)}
+.watch button.take:hover {background:#c0ffef}
+.end h2 {margin:0}
+.watch>p {position:absolute; bottom:0; font-size:12px}
+@media(max-width:800px) {
+  .watch {min-height:max(480px,calc(100svh - 50px)); padding:18px 12px max(20px,env(safe-area-inset-bottom));}
+  .heading {grid-template-columns:1fr 1fr; gap:16px 26px}
+  .location {grid-area:1/1/2/3; display:flex; gap:16px; align-items:baseline; justify-content:center}
+  .heading .location h2 {margin:0}
+  .gauge>div:first-child {margin-bottom:6px}
+  .deck {gap:12px}
+  .deck output {font-size:14px}
+  .buttons {gap:5px}
+  .buttons button:first-child{min-width:5.9em}
+  .watch .buttons button {font-size:14px; padding:8px 12px;}
+  .gauge span,.deck small { font-size:11px; }
+  .watch .track {height:7px;}
+}
+@media(max-width:370px) {
+  .watch .buttons button {font-size:13px; padding:8px 6px;}
+  .buttons button:first-child{min-width:5em}
+  .buttons button:nth-child(2){min-width:2.8em}
+}
+@media(max-aspect-ratio: 9/10) {
+  .formation {width:31vw;}
+  .planet {width:178vw; top:26%;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .formation { will-change:auto; }
+}
+@media (forced-colors:active) {
+  .track {border:1px solid CanvasText}
+  .track i {background:CanvasText; forced-color-adjust:none}
+}
