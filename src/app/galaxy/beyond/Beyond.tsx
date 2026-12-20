@@ -1,0 +1,187 @@
+"use client";
+
+import {useCallback,useEffect,useRef,useState} from "react";
+import {ArrowLeft,Volume2,VolumeX} from "lucide-react";
+import {display,Fullscreen} from "../FlightDeck";
+import {Archive,Log,paints,ReportView} from "./Archive";
+import {Battle,Shipyard} from "./Fleet.tsx";
+import {Departure,type Launch} from "./Departure";
+import {Bridge,Embassy,Laboratory,type Panel} from "./Orders";
+import {create,play,reason} from "./engine";
+import {awards,blank,cleanSeed,daily,key,modes,randomSeed,record,restore,type File} from "./records";
+import type {Move} from "./model";
+import {useRadio} from "./useRadio";
+import s from "./beyond.module.css";
+
+const navigation=(f:File):Panel=>!f.game?"New game":f.fight!==null?"Battle":f.game.ending?"Report":"Map";
+function invitation(q:URLSearchParams):Launch {
+  const mode=modes.find(m=>m===q.get("mode"))??"Frontier";
+  const seed=cleanSeed(q.get("seed")??"");
+  return {mode,seed:mode==="Daily"?(/^\d{4}-\d{2}-\d{2}$/.test(seed)&&seed<=daily()?seed:daily()):seed||randomSeed(),civ:Number(q.get("civ"))&3};
+}
+// Reserve the static launch screen for new players, without flashing it on resume.
+const resumeCheck = `try {
+  const s=document.currentScript;
+  if(location.search || localStorage.getItem("${key}")){
+    s.dataset.resume="";
+    setTimeout(()=>delete s.dataset.resume,2500);
+  }
+} catch {}`;
+const defaultSetup:Launch={mode:"Frontier",seed:"",civ:0};
+
+export function Beyond(){
+  const [file,show]=useState(blank);
+  const [panel,view]=useState<Panel>("New game");
+  const [initial,setup]=useState(defaultSetup);
+  const [at,choose]=useState(0);
+  const [orri,fromRescue]=useState(false);
+  const [intro,pullBack]=useState(false);
+  const [echo,ping]=useState("");
+  const [building,build]=useState(false);
+  const [ready,start]=useState(false);
+  const [note,notify]=useState("");
+  const [warning,alert]=useState("");
+  const [conflict,block]=useState(false);
+  const current=useRef(file);
+  const focus=useRef<HTMLDivElement>(null);
+  const radio=useRadio();
+  const game=file.game;
+  const returning=navigation(file);
+
+  const active=!!game&&!game.ending&&!conflict&&panel!=="New game"&&panel!=="Records";
+  const save=useCallback((f:File)=>{
+    current.current=f;
+    show(f);
+    try{localStorage.setItem(key,JSON.stringify(f));}
+    catch{alert("Storage unavailable. Progress lasts until you leave.");}
+  },[]);
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search);
+    fromRescue(params.get("chart")==="orri");
+    setup(invitation(params));
+    try{
+      const f=restore(localStorage.getItem(key));
+      current.current=f;show(f);
+      choose(f.fight??f.game?.position??0);
+      if(!params.has("seed")&&!params.has("chart"))view(navigation(f));
+    }catch{alert("Could not read the saved galaxy. Launching a new expedition replaces that save.");}
+    start(true);
+    const changed=(event:StorageEvent)=>{if(event.key===key)block(true);};
+    window.addEventListener("storage",changed);
+    return ()=>window.removeEventListener("storage",changed);
+  },[]);
+  useEffect(()=>{
+    if(!active)return;
+    let last=document.hidden?0:Date.now();
+    function flush(){
+      const now=Date.now();
+      const elapsed=last?Math.floor((now-last)/1000):0;
+      last=document.hidden?0:now;
+      if(elapsed<=0)return;
+      const f=current.current;
+      const next=record(f,null,elapsed);
+      if(next.archive.badges.length>f.archive.badges.length)notify(awards[4][0]+" · Hull paint unlocked");
+      save(next);
+    }
+    const clock=setInterval(flush,15000);
+    window.addEventListener("pagehide",flush);
+    document.addEventListener("visibilitychange",flush);
+    return ()=>{clearInterval(clock);window.removeEventListener("pagehide",flush);document.removeEventListener("visibilitychange",flush);};
+  },[active,save]);
+  useEffect(()=>{
+    if(!ready)return;
+    const back=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"&&panel!=="Battle"&&panel!==returning){view(returning);pullBack(false);}
+    };
+    document.addEventListener("keydown",back);
+    return ()=>document.removeEventListener("keydown",back);
+  },[panel,ready,returning]);
+
+  function open(next:Panel){
+    if(next==="Battle" && game){
+      if(reason(game,{type:"battle",at,result:"retreat"}))return;
+      save({...file,fight:at});
+    }
+    if(next==="New game")setup({...defaultSetup,seed:randomSeed()});
+    if(next!==panel)ping("");
+    pullBack(false);view(next);notify("");
+    if(next!==panel){
+      window.scrollTo({top:0,behavior:"instant"});
+      focus.current?.focus({preventScroll:true});
+    }
+  }
+  function launch({mode,seed,civ}:Launch){
+    const fresh=create(mode,seed,civ);
+    try{localStorage.removeItem("theoradical.beyond.combat.v1");}catch{}
+    window.history.replaceState(null,"",location.pathname);
+    save(record(file,fresh));choose(0);open("Map");pullBack(true);build(false);
+    radio.sound("move");
+  }
+  function act(move:Move){
+    if(!game || current.current.game!==game)return;
+    const next=play(game,move);
+    if(next===game)return;
+    const f=record(file,next);
+    let target=next.position;
+    if(move.type==="challenge"){
+      const revealed=next.worlds.findIndex((w,i)=>w.seen&&w.owner===move.civ&&!game.worlds[i].seen);
+      if(revealed>=0)target=revealed;
+    } else if("civ" in move || move.type==="answer" || move.type==="wait")target=at;
+    else if(move.type==="build")target=0;
+    if(move.type==="battle")target=move.at;
+    choose(target);
+    ping(move.type==="scout"?next.worlds[target].name:move.type==="settle"?"Colony":move.type==="terraform"?"Rainfall":move.type==="build"?"Launched":"");
+    build(move.type==="build");
+    save(f);
+    open(next.ending?"Report":"Map");
+    const medal=f.archive.badges.find(b=>!file.archive.badges.includes(b));
+    if(medal)notify(medal+" · New hull paint unlocked");
+    radio.sound(next.won?"win":next.event?"radio":move.type==="scout"?"move":"scan");
+    if(panel==="Map") requestAnimationFrame(()=>{
+      if(document.activeElement===document.body)focus.current?.querySelector<HTMLElement>("aside button:enabled")?.focus({preventScroll:true});
+    });
+  }
+  const args=game&&{game,act};
+  return <main className={s.game+" "+display.variable} onKeyDown={e=>{
+    if(panel!=="Map"||!e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.repeat||conflict)return;
+    const commands:Record<string,Panel>={R:"Research",S:"Shipyard",D:"Diplomacy",L:"Log"};
+    const dest=commands[e.key.toUpperCase()];
+    if(dest&&(!game?.event||dest==="Log")){e.preventDefault();open(dest);}
+  }}>
+    {!ready && <script suppressHydrationWarning>{resumeCheck}</script>}
+    <header className={s.header}>
+      <a href="/"><ArrowLeft size={17}/> Rob’s profile</a>
+      <h1>First Light <span>/ Beyond the Beacon</span></h1>
+      <nav aria-label="Campaign">
+        {panel!==returning && <button type="button" onClick={()=>open(returning)}>← {returning==="New game"?"Start":returning}</button>}
+        {panel==="New game" && <button type="button" onClick={()=>open("Records")}>Records</button>}
+        {panel==="Map" && <button type="button" onClick={()=>open("New game")}>Menu</button>}
+        <Fullscreen/>
+        <button type="button" title="Music and effects" aria-label={radio.unavailable?"Sound unavailable":"Music and effects"} disabled={radio.unavailable}
+          aria-pressed={radio.enabled} onClick={radio.toggle}>{radio.enabled?<Volume2 size={18}/>:<VolumeX size={18}/>}</button>
+      </nav>
+    </header>
+    {warning && <p role="alert" className={s.notice}>{warning}</p>}
+    {note && <output className={s.notice}>{note}</output>}
+    <noscript>Enable JavaScript to play, or <a href="/">return to Rob’s profile</a>.</noscript>
+    <div ref={focus} tabIndex={-1} className={panel==="Map"?s.board:panel==="New game"?s.entry:s.page}>
+      {conflict?<p>This campaign changed in another tab. <a href="/beyond">Reload the saved galaxy</a></p>:<>
+        {panel==="New game" && <Departure key={ready?"active":"boot"} initial={initial} last={game} ready={ready} launch={launch} orri={orri} resume={()=>open(returning)}/>}
+        {panel==="Records" && <Archive archive={file.archive}/>}
+        {game && args && <>
+          {panel==="Map" && <Bridge {...args} echo={echo} open={open} at={at} choose={choose} intro={intro} building={building}/>}
+          {panel==="Log" && <Log game={game}/>}
+          {panel==="Diplomacy" && <Embassy {...args} at={at}/>}
+          {panel==="Research" && <Laboratory {...args}/>}
+          {panel==="Shipyard" && <Shipyard {...args} paints={paints.filter((_,i)=>file.archive.badges.includes(awards[i][0]))}/>}
+          {panel==="Battle" && <Battle {...args} at={file.fight??at} sound={radio.sound}/>}
+          {panel==="Report" && <>
+            <ReportView report={game}/>
+            <div className={s.tabs}><button type="button" className={s.primary} onClick={()=>open("New game")}>New game</button>
+              <button type="button" onClick={()=>open("Records")}>Records</button><a href="/">Rob’s profile</a></div>
+          </>}
+        </>}
+      </>}
+    </div>
+  </main>;
+}

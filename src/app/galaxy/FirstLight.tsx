@@ -1,5 +1,6 @@
 "use client";
 
+import {Arrival,display,Fullscreen,Helm} from "./FlightDeck";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Orbit, X, Radio, Factory, FlaskConical, Undo2, Trophy } from "lucide-react";
@@ -48,9 +49,10 @@ function Emblem() {
   </svg>;
 }
 
-function Chart({game, selected, choose}: {game: Flight; selected: SystemId; choose: (id: SystemId) => void}) {
+function Chart({game, selected, choose, act}: {act:Act; game: Flight; selected: SystemId; choose: (id: SystemId) => void}) {
   const port = [...game.history].reverse().find(move => move.order !== "produce")?.target ?? "home";
   const pos = worlds[port];
+  const last=game.history.at(-1);
   return <nav className={css.chart} aria-label="Sector map">
     <svg aria-hidden="true" className={css.lanes} width="100%" height="100%">
       {lanes.map(([a,b]) => <line key={a+b} x1={worlds[a].x+"%"} y1={worlds[a].y+"%"}
@@ -64,11 +66,11 @@ function Chart({game, selected, choose}: {game: Flight; selected: SystemId; choo
       const state = status(game,id);
       const loot = chapter(game)===3 && state==="Uncharted" && !game.ending;
       const bonus = loot ? cache(id).metal ? "+3 alloy" : "+3 data" : "";
-      return <a key={id} href={hrefs[id]} data-world={id}
-        className={css.world} aria-label={game.ending ? pages[id] : [w.name,state,bonus].filter(Boolean).join(", ")}
+      return <a key={id} href={hrefs[id]} data-star="" data-world={id}
+        className={css.world} aria-label={game.ending ? pages[id] : [w.name,state,bonus,state==="Uncharted"?"Scout for one turn":""].filter(Boolean).join(", ")}
         aria-current={!game.ending && id === selected ? "true" : undefined}
         style={{left:w.x+"%",top:w.y+"%","--tint":w.hue} as CSSProperties}
-        onClick={e=>{if (game.ending || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return; e.preventDefault(); choose(id);}}
+        onClick={e=>{if (game.ending || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return; e.preventDefault(); if(state==="Uncharted") act(loot?"salvage":"scout",id); else choose(id);}}
         onKeyDown={e=>{
           if (game.ending) return;
           const dir = ["ArrowLeft","ArrowUp"].includes(e.key) ? -1 : ["ArrowRight","ArrowDown"].includes(e.key) ? 1 : 0;
@@ -82,6 +84,8 @@ function Chart({game, selected, choose}: {game: Flight; selected: SystemId; choo
         <span className={css.label}>
           {game.ending ? pages[id] + " ↗" : <>{game.colonies.includes(id) ? <b>◆ </b> : game.surveyed.includes(id) ? <b>✓ </b> : null}{w.name}</>}
         </span>
+        {!game.ending && last?.target===id && ["scout","salvage","settle"].includes(last.order) &&
+          <Arrival key={last.order} text={last.order==="settle"?"Colony":last.order==="salvage"?"Salvaged":"Surveyed"}/>}
         {loot && <small className={css.loot}>{bonus}</small>}
       </a>;
     })}
@@ -91,6 +95,7 @@ function Chart({game, selected, choose}: {game: Flight; selected: SystemId; choo
       </svg>)}
     </div>}
     <div aria-hidden="true" className={css.ship} style={{transform:`translate(${pos.x}%,${pos.y}%)`}}>
+      {!game.ending && <Helm/>}
       <svg aria-hidden="true" viewBox="0 0 40 34">
       <path fill="#66fbce" d="M0 23l12-7 2 4zm3 5 9-5 2 2z"/>
       <path fill="#b9cbeb" d="m9 17 10-3 7-7 10-3-8 10-2 9-8 5 2-8-8 3z"/>
@@ -194,7 +199,8 @@ function Intel({game,id,act,choose,restart,focus,records}: {
       }
     }}>
       {outcome ? <>
-        <button type="button" className={css.launch} onClick={restart}>Play again <ArrowRight size={18}/></button>
+        {game.ending!=="lost" && <a href="/beyond?chart=orri" className={css.launch}>Beyond the Beacon <ArrowRight size={18}/></a>}
+        <button type="button" className={game.ending==="lost" ? css.launch : css.wait} onClick={restart}>Play again <ArrowRight size={18}/></button>
         <a href="/" className={css.wait}><ArrowLeft size={16}/> Back to Rob’s profile</a>
       </> : <>
         {!options.length && <button type="button" className={css.launch} onClick={()=>choose(next)}>
@@ -285,11 +291,13 @@ export function FirstLight({routes}: {routes: (back:()=>void)=>ReactNode}) {
     save(next);
   }
   if (classic) return routes(()=>setClassic(false));
-  return <main className={css.game} aria-label="First Light strategy campaign">
+  return <main className={css.game+" "+display.variable} aria-label="First Light strategy campaign">
     <header className={css.header}>
       <a className={css.profile} href="/"><ArrowLeft size={17}/>Rob’s profile</a>
       <h1><Emblem/>First Light</h1>
       <nav aria-label="Game">
+        <Fullscreen/>
+        <a className={css.beyond} href="/beyond" aria-label="Beyond the Beacon">Beyond<sup>↗</sup></a>
         <button type="button" aria-label="Logbook" onClick={()=>{setConfirm(false);log.current?.showModal()}}><BookOpen/>Log<span>book</span></button>
         <button type="button" aria-label="Site routes" onClick={()=>setClassic(true)}><Orbit/><span>Site&nbsp;</span>routes</button>
       </nav>
@@ -308,9 +316,9 @@ export function FirstLight({routes}: {routes: (back:()=>void)=>ReactNode}) {
         <div><small>Data</small><b>{game.data} <em>+{production.data}</em></b></div>
       </section>
       <div className={css.space}>
-        <Chart game={game} selected={id} choose={setId}/>
+        <Chart act={act} game={game} selected={id} choose={setId}/>
         <div className={css.feed}>
-          <Radio size={18}/><output>{game.log.at(-1)}</output>
+          <Radio size={18}/><output>{game.history.length?game.log.at(-1):"Tap an uncharted planet or drag your ship there to scout · 1 turn."}</output>
           <button type="button" disabled={!game.history.length} onClick={undo} aria-label="Undo last move"><Undo2 size={15}/>Undo</button>
         </div>
       </div>
@@ -329,7 +337,8 @@ export function FirstLight({routes}: {routes: (back:()=>void)=>ReactNode}) {
       <button className={css.close} type="button" aria-label="Close log" onClick={()=>log.current?.close()}><X/></button>
       <h2>Flight log</h2>
       <a className={css.profile} href="/"><ArrowLeft size={16}/>Back to Rob’s profile</a>
-      <p>Trace the signal and send a reply before turn 9 ends. Select a world, pick Industry or Research, then issue one order. The green numbers show what you earn at the end of the turn.</p>
+      <p><a className={css.profile} href="/beyond">Beyond the Beacon →</a><br/>Explore a larger galaxy, build a fleet and meet three rival empires. Your rescue saves separately.</p>
+      <p>Trace the signal and send a reply before turn 9 ends. Pick Industry or Research, then tap an uncharted world to scout it. Use arrow keys to preview worlds and Enter to scout. The green numbers show what you earn at the end of the turn.</p>
       <p>Scout two worlds, then spend 6 alloy to settle one. Colonies start producing next turn. Gather 8 data to translate the signal at Beacon. Leave a turn to reply.</p>
       <p>◆ marks your colonies. A check marks a survey. Select a colony to produce without moving, or scout another world for a different mix of resources.</p>
       <p>At Beacon, rotate the relay tiles clockwise to connect the top left inlet to the bottom right outlet for 5 free data. You can skip the puzzle. Scout marked worlds for bonus supplies.</p>
