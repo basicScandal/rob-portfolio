@@ -153,15 +153,37 @@ export default function AboutPage() {
           </ol>
         </section>
 
-        {/* Education & Publications */}
+        {/* Credentials */}
         <section className="mt-20">
           <span className="section-number">
-            &sect; 01.3 &mdash; Education &amp; Publications
+            &sect; 01.3 &mdash; Patent, Education &amp; Publications
           </span>
           <h2 className="font-editorial text-2xl mt-2 mb-8 text-fg">
             Credentials
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <article id="patent" className="card-editorial scroll-mt-24 rounded-lg p-6 md:col-span-2">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 font-meta">
+                <span className="text-accent">U.S. Patent 11,218,496</span>
+                <time dateTime="2022-01-04" className="text-fg-muted">Granted January 4, 2022</time>
+              </div>
+              <h3 className="font-editorial text-lg mt-2 text-fg">
+                Application of computer visual classification to security events
+              </h3>
+              <p className="text-sm text-fg-muted mt-2 leading-relaxed">
+                Oscar Salazar and I co-invented a method for grouping web pages
+                by visual similarity. It helps security teams spot patterns
+                across large sets of screenshots.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-x-6 font-meta text-accent">
+                <a href="https://patents.google.com/patent/US11218496B2/en" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                  Read the patent
+                </a>
+                <a href="https://bishopfox.com/blog/technology-patent-11218496" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                  How perceptual analysis works
+                </a>
+              </div>
+            </article>
             <div className="card-editorial rounded-lg p-6">
               <span className="font-meta text-accent">
                 Education

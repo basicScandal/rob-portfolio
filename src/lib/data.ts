@@ -16,6 +16,7 @@ export const stats = [
   { value: "4x", label: "Black Hat Speaker", index: "S02" },
   { value: "10+", label: "Open Source Tools", index: "S03" },
   { value: "1", label: "Book Published", index: "S04" },
+  { value: "1", label: "U.S. Patent", index: "S05", href: "/about#patent" },
 ];
 
 export interface Talk {

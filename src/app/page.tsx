@@ -75,7 +75,7 @@ function TerminalBlock() {
           </span>
         </p>
         <p className="text-amber-400 mt-3">
-          [*] Arbiter v1.0 // AI Hackathon Judge
+          {"[*] Arbiter v1.0 // AI Hackathon Judge"}
         </p>
         <p className="text-gray-400">
           [+] Gemini Live connected (camera + audio)
@@ -343,9 +343,17 @@ export default function Home() {
       </section>
 
       {/* ── Stats ── */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-12 border-t border-border">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
-          {stats.map((stat) => (
+      <section aria-label="Accomplishments" className="mx-auto max-w-6xl px-4 sm:px-6 py-12 border-t border-border">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-8">
+          {stats.map((stat) => stat.href ? (
+            <Link
+              key={stat.index}
+              href={stat.href}
+              className="col-span-2 justify-self-center sm:justify-self-start lg:col-span-1 [&_p:last-child]:text-accent [&_p:last-child]:underline [&_p:last-child]:underline-offset-4"
+            >
+              <StatCard {...stat} />
+            </Link>
+          ) : (
             <StatCard key={stat.index} {...stat} />
           ))}
         </div>
@@ -411,7 +419,7 @@ export default function Home() {
           <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
             <div>
               <span className="font-meta text-accent">
-                Co-founder &amp; Organizer // San Francisco
+                {"Co-founder & Organizer // San Francisco"}
               </span>
               <h3 className="font-editorial text-2xl mt-2 text-fg">
                 AI x Security Hackathon Series
