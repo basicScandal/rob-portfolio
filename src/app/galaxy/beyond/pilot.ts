@@ -34,23 +34,36 @@ export function resume(view:unknown,count:number):Course|null {
   return {x,y,heading,zoom,target:-1,vx:0,vy:0};
 }
 
+// A destination in open space is never a star or an encounter.
+export function waypoint(p:Point,offset:Point,scale:number,count:number):Point {
+  const span=bounds(count);
+  return {x:clamp(p.x+offset.x/scale,50,span.x-50),y:clamp(p.y+offset.y/scale,50,span.y-50)};
+}
+
+export function nextSignal(p:Point,stars:Point[],unseen:number[],current:number) {
+  const order=[...unseen].sort((a,b)=>distance(p,stars[a])-distance(p,stars[b]));
+  return order[order.indexOf(current)+1]??-1;
+}
+
 // Coordinates are sector units, velocities are units per second. A new helm input
 // cancels autopilot. Flying past a star never issues a campaign order.
-export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number,worldCount=stars.length) {
+export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number,worldCount=stars.length,mark?:Point) {
   const span=bounds(worldCount);
   const elapsed=clamp(dt,0,.05);
   const magnitude=Math.hypot(stick.x,stick.y);
   if(magnitude>.02)p.target=-1;
-  const destination=stars[p.target];
+  const free=p.target===stars.length&&!!mark;
+  const destination=free?mark:stars[p.target];
   let dx=stick.x,dy=stick.y;
   let speed=(boost?680:335)*Math.min(1,magnitude);
   if(destination){
     dx=destination.x-p.x;
     dy=destination.y-p.y;
     const range=Math.hypot(dx,dy);
-    const radius=p.target<worldCount ? 105 : 45;
+    const radius=free?10:p.target<worldCount ? 105 : 45;
     if(range<=radius){
       const id=p.target;
+      if(free){p.x=destination.x;p.y=destination.y;}
       p.vx=p.vy=0;p.target=-1;
       return id;
     }

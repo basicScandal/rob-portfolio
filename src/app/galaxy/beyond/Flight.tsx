@@ -147,7 +147,7 @@ export function Flight(props:Props){
   const [origin,setOrigin]=useState<CSSProperties>({});
   const [intro,opening]=useState(props.intro);
   const [close,zoom]=useState(false);
-  const [info,set]=useState({near:at,target:-1,inRange:true});
+  const [info,set]=useState({near:at,target:-1,inRange:true,preview:-1,free:false});
   const field=useRef<HTMLElement>(null);
   const api=useRef<FlightApi|null>(null);
   const {position}=props;
@@ -156,7 +156,7 @@ export function Flight(props:Props){
   const w=g.worlds[selected]??g.worlds[at];
   const traveling=info.target!==-1;
   const action=traveling?"Cancel flight":approachLabel(site,g,w,info.inRange);
-  const detail=site?site.reward:traveling?"On course":patrol(g,w)?"Fleet detected":w.seen?w.feature:spectrum(w)[0];
+  const detail=info.free?"Free flight":site?site.reward:traveling?"On course":patrol(g,w)?"Fleet detected":w.seen?w.feature:spectrum(w)[0];
   const blocked=!!g.event;
   const dock=useEffectEvent((target:number)=>{
     opening(false);
@@ -216,15 +216,16 @@ export function Flight(props:Props){
     sound("move");zoom(false);
   };
   const prompt=orbit?"Tap the landscape or planet to switch views.":g.mode==="Sandbox"?
-    "Drag to fly · Scout a fleet to make contact · 1 turn":"Drag to fly · Loot is free · Scout a star for 1 turn";
-  const update=passage||props.notice||(g.turn>1?g.log.at(-1):prompt);
+    "Tap space or drag to fly · Scout a fleet for 1 turn":"Tap space or drag to fly · Loot is free · Scout for 1 turn";
+  const guidance=info.free?"Tap a new point to redirect · Steer to take control":info.preview>=0?"Preview only · Choose Scout to spend 1 turn":"";
+  const update=(!orbit&&!blocked&&guidance)||passage||props.notice||(g.turn>1?g.log.at(-1):prompt);
   return <section className={f.space} style={orbit?origin:undefined} aria-label="Flight deck">
     <Instruments game={g}/>
     {blocked?<Transmission game={g} act={m=>{
       if(g.event?.civ!==undefined && m.type==="answer" && m.choice===0){zoom(false);position.current=depart(coords[0]);}
       act(m);
     }}/>:orbit?<Approach {...props} leave={leave}/>:<>
-      <section className={f.field} ref={field} tabIndex={-1} aria-label="Pilot your fleet with arrow keys or WASD" data-intro={intro}>
+      <section className={f.field} ref={field} tabIndex={-1} aria-label="Fly with arrows or WASD. N previews a star, E approaches, Escape stops." data-intro={intro}>
         <div data-sky="" className={f.sky}/>
         <div data-dust="" className={f.dust}/>
         {lanes.traffic.map(t=><div aria-hidden="true" data-traffic={t.kind} key={t.kind+t.to.x+"-"+t.to.y} className={f.ambient}>
@@ -245,31 +246,37 @@ export function Flight(props:Props){
           {g.ships.slice(0,4).map(v=><div key={v.id}><Vessel civ={g.civ} hull={v.hull} paint={v.paint}/></div>)}
         </div>
         {prize&&<div key={prize} className={f.prize} aria-hidden="true">{prize}</div>}
+        <div data-waypoint="" className={f.waypoint} hidden aria-hidden="true"/>
         <div data-bearing="" className={f.bearing} aria-hidden="true"/>
         <div data-stick="" className={f.stick} hidden><div data-thumb=""/></div>
       </section>
-      <div className={f.radar}>
+      <div data-hud="" className={f.radar}>
         <button type="button" onClick={chart} aria-label="Star chart">
-          {g.worlds.map(p=><i key={p.name} data-fleet={patrol(g,p)} style={{...jet(p.x,p.y),background:color(p)}}/>)}
+          {g.worlds.map((p,i)=><i data-preview={info.preview===i} key={p.name} data-fleet={patrol(g,p)} style={{...jet(p.x,p.y),background:color(p)}}/>)}
           {lanes.contacts.filter(c=>c.kind!=="patrol"&&c.kind!=="gate").map(c=><i key={c.kind+c.id} data-pip={c.kind}
             style={jet(c.home.x/span.x*100,c.home.y/span.y*100)}/>)}
           <div data-locator=""><b/></div>
         </button>
         <small>Chart · <span data-speed="">0</span> km/s</small>
       </div>
-      <div className={f.scale}>
+      <div data-hud="" className={f.scale}>
         {((g.recovered?.length??0)<4)&&<button type="button" className={f.find} aria-keyshortcuts="F" onClick={()=>api.current?.find()}>Find loot</button>}
         <button type="button" aria-label="Zoom in" onClick={()=>api.current?.zoom(1.4)}><Plus size={18}/></button>
         <button type="button" aria-label="Zoom out" onClick={()=>api.current?.zoom(.72)}><Minus size={18}/></button>
       </div>
-      <div className={f.target}>
+      <div data-hud="" className={f.target}>
         <small key={detail}>{detail}</small>
-        <h2 key={site?.title??w.name}>{site?.title??title(w,selected)}</h2>
-        <button type="button" className={f.commit} onClick={()=>traveling?api.current?.cancel():api.current?.fly(selected)}>
-          <span key={action}>{action}</span>
-        </button>
+        <h2 aria-live="polite">{info.free?"Waypoint":site?.title??title(w,selected)}</h2>
+        <div className={f.helm}>
+          <button type="button" className={f.commit} aria-keyshortcuts={traveling?"Escape":"E"}
+            onClick={()=>traveling?api.current?.cancel():api.current?.fly(selected)}>
+            <span key={action}>{action}</span>
+          </button>
+          {g.worlds.some(p=>!p.seen)&&<button type="button" aria-keyshortcuts="N"
+            title="Preview unexplored stars, nearest first" onClick={()=>api.current?.next()}>Next star</button>}
+        </div>
       </div>
-      <div className={f.tips}><b>WASD / arrows</b> steer · <b>B</b> boost<br/>Tap a star to scout · 1 turn<br/><b>E</b> approach · <b>F</b> find loot</div>
+      <div data-hud="" className={f.tips}><b>WASD / arrows</b> steer · <b>B</b> boost<br/><b>N</b> next star · <b>E</b> approach<br/><b>F</b> find loot · <b>Esc</b> stop</div>
     </>}
     <nav className={f.bar} aria-label="Empire">
       <output><span key={update}>{update}</span></output>
