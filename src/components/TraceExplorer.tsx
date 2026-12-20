@@ -59,10 +59,6 @@ function Shape({ entry, status }: { entry: TraceEntry; status: Status }) {
   return <rect x={-R - 8} y={-R + 1} width={2 * R + 16} height={2 * R - 2} rx={R} {...common} />;
 }
 
-function current_add(trace: Trace, step: number) {
-  return trace.steps[step].add ?? [];
-}
-
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
 export function TraceExplorer({ trace, label }: { trace: Trace; label: string }) {
@@ -98,7 +94,7 @@ export function TraceExplorer({ trace, label }: { trace: Trace; label: string })
     [trace]
   );
   const visible = new Set(order);
-  const added = current_add(trace, step);
+  const added = trace.steps[step].add ?? [];
   // Entries written in this step stagger after each other. On first paint
   // the whole graph staggers in board order.
   const delayOf = (id: string, unit: number) => {
