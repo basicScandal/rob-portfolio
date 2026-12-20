@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./sections.css";
 @plugin "@tailwindcss/typography";
 
 /* ── Semantic Color Variables (auto-switch on .dark) ── */
@@ -460,10 +461,10 @@ footer .flex:has(> a[aria-label]) { gap: 0; margin-left: -13px; }
 @media (max-width:639px) { .plate { width: min(100%,248px); } }
 
 /* GoodUI SpotlightGroup. Keep the light on the active card and adjacent edges. */
-.portfolio .grid > a.card-editorial { position: relative; isolation: isolate; }
-.portfolio .grid > a.card-editorial:hover { border-color: var(--border); }
-.portfolio .grid > a.card-editorial::after,
-.portfolio .grid > a.card-editorial::before {
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial { position: relative; isolation: isolate; }
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial:hover { border-color: var(--border); }
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial::after,
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial::before {
   content: "";
   pointer-events: none;
   position: absolute;
@@ -472,18 +473,18 @@ footer .flex:has(> a[aria-label]) { gap: 0; margin-left: -13px; }
   opacity: 0;
   transition: opacity .35s;
 }
-.portfolio .grid > a.card-editorial::before {
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial::before {
   background: radial-gradient(circle 180px at var(--mx) var(--my), color-mix(in srgb,var(--accent) 7%,transparent),transparent);
   z-index: -1;
 }
-.portfolio .grid > a.card-editorial::after {
+:is(.portfolio .grid, [data-spotlight]) > .card-editorial::after {
   padding: 1px;
   background: radial-gradient(circle 135px at var(--mx) var(--my),var(--accent),transparent);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
-.portfolio .grid.lit > a.card-editorial::after,
-.portfolio .grid.lit > a.card-editorial:hover::before { opacity: 1; }
+:is(.portfolio .grid, [data-spotlight]).lit > .card-editorial::after,
+:is(.portfolio .grid, [data-spotlight]).lit > .card-editorial:hover::before { opacity: 1; }
 @media (scripting:none) {
   header button { display: none; }
   .animate-fade-in-up { animation: none; }
@@ -492,6 +493,6 @@ footer .flex:has(> a[aria-label]) { gap: 0; margin-left: -13px; }
   html { scroll-behavior: auto; }
   .animate-fade-in-up, .cursor-blink, .animate-warp { animation: none; }
   .card-editorial:hover, .portfolio .btn-primary:active { transform: none; }
-  .card-editorial, .portfolio .grid > a.card-editorial::before,
-  .portfolio .grid > a.card-editorial::after, .transition-colors { transition: none; }
+  .card-editorial, :is(.portfolio .grid, [data-spotlight]) > .card-editorial::before,
+  :is(.portfolio .grid, [data-spotlight]) > .card-editorial::after, .transition-colors { transition: none; }
 }

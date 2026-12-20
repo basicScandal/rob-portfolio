@@ -95,7 +95,7 @@ export default function AboutPage() {
           <h2 className="font-editorial text-2xl mt-2 mb-8 text-fg">
             What I Work On
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="focus-dim grid grid-cols-1 md:grid-cols-2 gap-6">
             {expertise.map((area, i) => (
               <div
                 key={area.category}
@@ -133,15 +133,9 @@ export default function AboutPage() {
           <h2 className="font-editorial text-2xl mt-2 mb-8 text-fg">
             Professional Journey
           </h2>
-          <div className="space-y-0">
-            {timeline.map((entry, i) => (
-              <div
-                key={entry.period}
-                className="relative pl-8 pb-10 last:pb-0 border-l border-border"
-              >
-                {/* Dot */}
-                <div className="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-accent" />
-
+          <ol className="career" data-reveal-group>
+            {timeline.map(entry => (
+              <li key={entry.period} className="relative pl-8 pb-10 last:pb-0">
                 <span className="font-meta text-accent">
                   {entry.period}
                 </span>
@@ -154,9 +148,9 @@ export default function AboutPage() {
                 <p className="text-sm text-fg-muted mt-2 leading-relaxed">
                   {entry.description}
                 </p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </section>
 
         {/* Education & Publications */}

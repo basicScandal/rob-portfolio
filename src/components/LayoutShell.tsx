@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { sectionMotion } from "./sectionMotion";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 
@@ -11,10 +12,12 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const root = main.current;
-    if (!root || pathname !== "/") return;
+    if (!root) return;
+    const cleanupMotion = pathname === "/" ? undefined : sectionMotion(root);
+    const groups = pathname === "/" ? ".grid" : "[data-spotlight]";
     const fine = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-    const cleanups = Array.from(root.querySelectorAll<HTMLElement>(".grid"), grid => {
-      const cards = Array.from(grid.querySelectorAll<HTMLElement>(":scope > a.card-editorial"));
+    const cleanups = Array.from(root.querySelectorAll<HTMLElement>(groups), grid => {
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>(":scope > .card-editorial"));
       if (!cards.length) return null;
       let frame = 0;
       let x = 0;
@@ -49,7 +52,10 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
         fine.removeEventListener("change", clear);
       };
     });
-    return () => { for (const cleanup of cleanups) cleanup?.(); };
+    return () => {
+      cleanupMotion?.();
+      for (const cleanup of cleanups) cleanup?.();
+    };
   }, [pathname]);
 
   if (pathname === "/galaxy") return <>{children}</>;
@@ -57,7 +63,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
     <>
       <a href="#main-content" className="skip-link">Skip to content</a>
       <Header />
-      <main id="main-content" tabIndex={-1} ref={main} className={pathname === "/" ? "portfolio" : undefined}>{children}</main>
+      <main id="main-content" tabIndex={-1} ref={main} className={pathname === "/" ? "portfolio" : "sections"}>{children}</main>
       <Footer />
     </>
   );

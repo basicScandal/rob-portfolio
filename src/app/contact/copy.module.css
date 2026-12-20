@@ -1,0 +1,36 @@
+.copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.copy:hover, .copy:focus-visible, .copy[data-copied="true"] { color: var(--accent); }
+.copy svg { grid-area: 1 / 1; }
+.copy[data-copied="true"] svg:first-child { opacity: 0; }
+
+/* svg-animation-lab normalizes the ring and check to the same stroke length. */
+.copy svg:last-child {
+  opacity: 0;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+}
+.copy[data-copied="true"] svg:last-child { opacity: 1; }
+.copy circle, .copy svg:last-child path { stroke-dashoffset: 100; }
+.copy circle { transition: stroke-dashoffset .55s ease; }
+.copy svg:last-child path { transition: stroke-dashoffset .35s ease .45s; }
+.copy[data-copied="true"] svg:last-child :is(circle,path) { stroke-dashoffset: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .copy circle, .copy svg:last-child path { transition: none; }
+}
+@media (scripting: none) {
+  .copy { display: none; }
+}
