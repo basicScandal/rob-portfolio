@@ -1,117 +1,198 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { WarpDrive } from "./WarpDrive";
 import robPhoto from "../../public/rob-ragan-2024.jpg";
+import porsche from "../../public/rob-porsche.png";
+
+const statusText = "[ target acquired ]";
+const caption = "Plate I · San Francisco, CA";
+const glyphs = "0123456789ABCDEF/<>{}";
+
+// The animated label is decorative. The link's accessible name stays stable.
+function decode(node: HTMLElement) {
+  const chars = Array.from(new Intl.Segmenter().segment(statusText), s => s.segment);
+  const start = performance.now();
+  let last = -1;
+  let id = 0;
+  function update(now: number) {
+    const elapsed = now - start;
+    if (elapsed >= 900) { node.textContent = statusText; return; }
+    const tick = Math.floor(elapsed / 45);
+    if (tick !== last) {
+      last = tick;
+      node.textContent = chars.map((char, i) =>
+        char === " " || i < chars.length * elapsed / 900
+          ? char : glyphs[Math.floor(Math.random() * glyphs.length)]
+      ).join("");
+    }
+    id = requestAnimationFrame(update);
+  }
+  id = requestAnimationFrame(update);
+  return () => cancelAnimationFrame(id);
+}
+
+function usePortraitLens() {
+  const link = useRef<HTMLAnchorElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const box = link.current;
+    const text = label.current;
+    if (!box || !text) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const ac = new AbortController();
+    const options = { signal: ac.signal };
+    const radius = 72;
+    let x = box.clientWidth * .387, y = box.clientHeight / 2, r = 0;
+    let tx = x, ty = y, target = 0;
+    let frame = 0, last = 0, visible = false, pressed = false;
+    let cancelText: (() => void) | undefined;
+
+    // Cursor Mask Reveal uses independent time constants for position and aperture.
+    const draw = (now: number) => {
+      frame = 0;
+      const dt = last ? Math.min((now - last) / 1000, .05) : 1 / 60;
+      const follow = reduce.matches ? 1 : 1 - Math.exp(-dt / .1);
+      const grow = reduce.matches ? 1 : 1 - Math.exp(-dt / .085);
+      x += (tx - x) * follow;
+      y += (ty - y) * follow;
+      r += (target - r) * grow;
+      const done = Math.max(Math.abs(tx-x), Math.abs(ty-y), Math.abs(target-r)) < .1;
+      if (done) { x = tx; y = ty; r = target; }
+      box.style.setProperty("--lens-x", `${x.toFixed(1)}px`);
+      box.style.setProperty("--lens-y", `${y.toFixed(1)}px`);
+      box.style.setProperty("--lens-r", `${r.toFixed(1)}px`);
+      last = done ? 0 : now;
+      if (!done) frame = requestAnimationFrame(draw);
+    };
+    const wake = () => {
+      if (!frame && visible && !document.hidden) frame = requestAnimationFrame(draw);
+    };
+    const acquire = () => {
+      if (!target) {
+        if (reduce.matches || !Intl.Segmenter) text.textContent = statusText;
+        else cancelText = decode(text);
+      }
+      target = radius * (pressed ? 1.15 : 1);
+      wake();
+    };
+    const clear = () => {
+      cancelText?.();
+      text.textContent = caption;
+      pressed = false;
+      target = 0;
+      wake();
+    };
+    const point = (e: PointerEvent) => {
+      const touch = e.pointerType === "touch";
+      if (touch && !pressed) return;
+      const rect = box.getBoundingClientRect();
+      tx = e.clientX - rect.left;
+      ty = e.clientY - rect.top - (touch ? .55 * radius : 0);
+      acquire();
+    };
+    box.addEventListener("pointerenter", point, options);
+    box.addEventListener("pointermove", point, options);
+    box.addEventListener("pointerdown", e => { pressed = true; point(e); }, options);
+    box.addEventListener("pointerup", e => {
+      pressed = false;
+      if (e.pointerType === "touch") clear(); else point(e);
+    }, options);
+    box.addEventListener("pointerleave", clear, options);
+    box.addEventListener("pointercancel", clear, options);
+    box.addEventListener("blur", clear, options);
+    box.addEventListener("focus", () => {
+      if (!box.matches(":focus-visible")) return;
+      tx = box.clientWidth / 2;
+      ty = box.clientHeight * .44;
+      acquire();
+    }, options);
+    box.addEventListener("keydown", e => {
+      if (e.key === "Escape") { clear(); return; }
+      const step = e.shiftKey ? 96 : 32;
+      if (e.key === "ArrowUp") ty -= step;
+      else if (e.key === "ArrowDown") ty += step;
+      else if (e.key === "ArrowLeft") tx -= step;
+      else if (e.key === "ArrowRight") tx += step;
+      else return;
+      e.preventDefault();
+      tx = Math.max(0, Math.min(tx, box.clientWidth));
+      ty = Math.max(0, Math.min(ty, box.clientHeight));
+      acquire();
+    }, options);
+    const sync = () => {
+      if (visible && !document.hidden) { wake(); return; }
+      clear();
+      cancelAnimationFrame(frame);
+      frame = last = 0;
+    };
+    const io = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
+    const ro = new ResizeObserver(() => {
+      tx = Math.min(tx, box.clientWidth);
+      ty = Math.min(ty, box.clientHeight);
+      wake();
+    });
+    io.observe(box);
+    ro.observe(box);
+    document.addEventListener("visibilitychange", sync, options);
+    reduce.addEventListener("change", clear, options);
+    return () => {
+      ac.abort();
+      io.disconnect();
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+      cancelText?.();
+    };
+  }, []);
+  return { link, label };
+}
 
 export function PortraitEasterEgg() {
-  const [clicked, setClicked] = useState(false);
-  const [warpActive, setWarpActive] = useState(false);
-  const [porscheSrc, setPorscheSrc] = useState("");
-  const [mounted, setMounted] = useState(false);
-  const [showHint, setShowHint] = useState(false);
+  const { link, label } = usePortraitLens();
   const router = useRouter();
-
+  const [phase, setPhase] = useState<"idle" | "photo" | "warp">("idle");
   useEffect(() => {
-    setMounted(true);
-    const prefix = window.location.pathname.includes("/rob-portfolio") ? "/rob-portfolio" : "";
-    setPorscheSrc(`${prefix}/rob-porsche.png`);
-    const img = new window.Image();
-    img.src = `${prefix}/rob-porsche.png`;
-
-    // Delayed hint animation to draw attention to clickable portrait
-    const timer = setTimeout(() => setShowHint(true), 3500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleClick = () => {
-    if (clicked) return;
-    setClicked(true);
-
-    // Show porsche photo briefly, then fire the warp
-    setTimeout(() => {
-      setWarpActive(true);
-    }, 800);
-  };
-
-  const handleWarpComplete = () => {
-    router.push("/galaxy");
-  };
+    if (phase === "idle") return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const skip = () => { if (reduce.matches) router.push("/galaxy"); };
+    const cancelWarp = (e: KeyboardEvent) => { if (e.key === "Escape") setPhase("idle"); };
+    const timer = phase === "photo" ? setTimeout(() => setPhase("warp"), 800) : undefined;
+    reduce.addEventListener("change", skip);
+    document.addEventListener("keydown", cancelWarp);
+    return () => {
+      clearTimeout(timer);
+      reduce.removeEventListener("change", skip);
+      document.removeEventListener("keydown", cancelWarp);
+    };
+  }, [phase, router]);
 
   return (
-    <div className="relative">
-      {/* Portal WarpDrive to document.body so ancestor transforms
-          (animate-fade-in-up) don't break position:fixed */}
-      {mounted && createPortal(
-        <WarpDrive
-          active={warpActive}
-          color="#39d353"
-          onComplete={handleWarpComplete}
-        />,
+    <div className="plate" data-phase={phase}>
+      <Link className="portrait-duotone" href="/galaxy" ref={link} prefetch={false}
+        aria-label="Rob Ragan. Use arrow keys to reveal the alternate portrait or Enter to explore the galaxy."
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+              matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+          if (!document.createElement("canvas").getContext("2d")) return;
+          event.preventDefault();
+          if (phase === "idle") setPhase("photo");
+        }}>
+        <Image src={robPhoto} alt="Rob Ragan" className="primary-photo" priority />
+        <Image src={porsche} alt="" className="alternate-photo" />
+        <span className="finder" aria-hidden="true" />
+      </Link>
+      <div className="plate-label" aria-hidden="true">
+        <span ref={label} hidden={phase !== "idle"}>{caption}</span>
+        {phase !== "idle" && <span>{"// entering hyperspace"}</span>}
+      </div>
+      {phase === "warp" && createPortal(
+        <WarpDrive active color="#39d353" onComplete={() => router.push("/galaxy")} />,
         document.body
       )}
-
-      <div
-        onClick={handleClick}
-        className={`portrait-duotone w-64 h-72 sm:w-72 sm:h-80 rounded-lg overflow-hidden bg-gradient-to-br from-accent/20 to-charcoal-light cursor-pointer transition-all duration-700 relative ${
-          clicked
-            ? "scale-105 ring-2 ring-green-400/50 shadow-[0_0_40px_rgba(57,211,83,0.3)]"
-            : "hover:scale-[1.02]"
-        }`}
-        style={showHint && !clicked ? { animation: "glowPulse 3s ease-in-out infinite" } : undefined}
-      >
-        <Image
-          src={robPhoto}
-          alt="Rob Ragan"
-          className={`w-full h-full object-cover object-top transition-opacity duration-500 ${
-            clicked ? "opacity-0" : "opacity-100"
-          }`}
-          priority
-          placeholder="blur"
-        />
-        {porscheSrc && (
-          <img
-            src={porscheSrc}
-            alt="Rob Ragan"
-            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500 ${
-              clicked ? "opacity-100" : "opacity-0"
-            }`}
-            style={{ filter: "none", mixBlendMode: "normal" }}
-          />
-        )}
-
-        {/* Targeting brackets hint */}
-        {showHint && !clicked && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{ animation: "portraitHintIn 0.8s ease-out forwards" }}
-          >
-            {/* Corner brackets */}
-            <div className="absolute top-2 left-2 w-5 h-5 border-t-2 border-l-2 border-green-400/60 rounded-tl-sm" style={{ animation: "bracketPulse 2.5s ease-in-out infinite" }} />
-            <div className="absolute top-2 right-2 w-5 h-5 border-t-2 border-r-2 border-green-400/60 rounded-tr-sm" style={{ animation: "bracketPulse 2.5s ease-in-out infinite 0.3s" }} />
-            <div className="absolute bottom-2 left-2 w-5 h-5 border-b-2 border-l-2 border-green-400/60 rounded-bl-sm" style={{ animation: "bracketPulse 2.5s ease-in-out infinite 0.6s" }} />
-            <div className="absolute bottom-2 right-2 w-5 h-5 border-b-2 border-r-2 border-green-400/60 rounded-br-sm" style={{ animation: "bracketPulse 2.5s ease-in-out infinite 0.9s" }} />
-
-            {/* Scan line */}
-            <div
-              className="absolute left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-green-400/50 to-transparent"
-              style={{ animation: "scanSweep 3s ease-in-out 0.5s infinite" }}
-            />
-          </div>
-        )}
-      </div>
-      <div className="mt-3 text-center">
-        <span className="font-mono text-[10px] text-fg-faint tracking-wider" style={showHint && !clicked ? { animation: "portraitHintIn 0.8s ease-out forwards" } : undefined}>
-          {clicked
-            ? "// entering hyperspace"
-            : showHint
-              ? "[ target acquired ]"
-              : "Plate I \u00B7 San Francisco, CA"}
-        </span>
-      </div>
     </div>
   );
 }
