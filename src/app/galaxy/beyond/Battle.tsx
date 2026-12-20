@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState, type CSSProperties} from "react";
 import {Vessel} from "./Art";
 import {Cinematic} from "./Cinematic";
-import {arms,auto,automatic,bearing,cells,distance,engage,forces,headings,move,shot,steps,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
+import {arms,auto,automatic,bearing,cells,distance,doctrines,engage,forces,headings,move,shot,steps,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
 import type {Game,Move} from "./model";
 import css from "./fleet.module.css";
 
@@ -20,21 +20,23 @@ function follow(c:Combat,f:Forces,command:Command) {
   if(typeof command==="number" || arms.includes(command)) return move(c,f,command);
   return c;
 }
-function restore(scope:string,f:Forces):{moves:Command[];mode:Playback;beat:number;speed:number} {
-  const fresh={moves:[],mode:"playing" as const,beat:0,speed:1};
+function restore(scope:string,f:Forces):{rules:1|2;moves:Command[];mode:Playback;beat:number;speed:number} {
+  const fresh={rules:2 as const,moves:[],mode:"playing" as const,beat:0,speed:1};
   try {
     const stored=JSON.parse(localStorage.getItem(key) ?? "null");
     if(stored?.scope!==scope || !Array.isArray(stored.moves)) return fresh;
-    let c=engage(f);
+    const rules=stored.rules===2 ? 2 : 1;
+    const old:Forces={...f,rules};
+    let c=engage(old);
     for(const cmd of stored.moves) {
-      const next=follow(c,f,cmd);
+      const next=follow(c,old,cmd);
       if(next===c) return fresh;
       c=next;
     }
     const mode=stored.mode==="playing" || stored.mode==="paused" ? stored.mode : "manual";
     const beat=mode!=="manual" && !c.result && [1,2,3,4].includes(stored.beat) ? stored.beat : 0;
     const speed=[2,4].includes(stored.speed) ? stored.speed : 1;
-    return {moves:stored.moves,mode,beat,speed};
+    return {rules,moves:stored.moves,mode,beat,speed};
   } catch { return fresh; }
 }
 const point=(n:number)=>[x(n)*100+50,y(n)*100+50];
@@ -58,9 +60,9 @@ function Volley({arm,from,to,enemy=false}:{arm:Attack;from:number;to:number;enem
 }
 
 export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=>void;sound:(key:string)=>void}) {
-  const f=forces(game,at);
   const scope=JSON.stringify([game.mode,game.seed,game.civ,game.turn,at]);
-  const [initial]=useState(()=>restore(scope,f));
+  const [initial]=useState(()=>restore(scope,forces(game,at)));
+  const f=forces(game,at,initial.rules);
   const [mode,setMode]=useState(initial.mode);
   const [moves,setMoves]=useState(initial.moves);
   const [storage,setStorage]=useState(true);
@@ -78,7 +80,7 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
   const playbackSpeed=useRef(initial.speed);
   const beat=useRef(initial.beat);
   function persist(next:Command[],playback:Playback) {
-    try { localStorage.setItem(key,JSON.stringify({scope,moves:next,mode:playback,beat:beat.current,speed:playbackSpeed.current})); }
+    try { localStorage.setItem(key,JSON.stringify({scope,rules:f.rules,moves:next,mode:playback,beat:beat.current,speed:playbackSpeed.current})); }
     catch { setStorage(false); }
   }
   function switchTo(next:Playback) {
@@ -116,7 +118,10 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
     sound={sound} paused={mode==="paused"} change={switchTo} play={execute} close={close}/>;
   return <section className={css.battle} aria-label="Tactical battle">
     <div className={css.ribbon}><h2>{game.worlds[at].name} orbit</h2><span>Round {c.round-Number(!!c.result)}</span>
-      {!c.result && <button type="button" onClick={()=>switchTo("playing")}>Watch battle</button>}
+      {!c.result && <div className={css.mode}>
+        <button type="button" onClick={()=>switchTo("playing")}>Watch battle</button>
+        <button type="button" onClick={()=>close("retreat")}>Retreat · −1 trust</button>
+      </div>}
     </div>
     <div className={css.theatre}>
       <div>
@@ -154,7 +159,7 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
         <p>{c.result==="win" ? "The rival fleet has withdrawn. Claim this colony." : "Your surviving crews fall back. You "+price+"."}</p>
         <button type="button" className={css.primary} onClick={()=>close(c.result ?? "loss")}>Return to map · 1 turn</button>
       </div> : <div className={css.controls}>
-        <p>Distance {distance(c.pilot,c.foe)} · Rival shield faces {headings[c.guard]}</p>
+        <p>{f.rules===2 ? doctrines[game.worlds[at].owner]+" · " : ""}Range {distance(c.pilot,c.foe)} · Guard {headings[c.guard]}</p>
         <div className={css.salvo} ref={controls}>
           {arms.map(arm=>{
             const {damage,reason}=shot(c,f,arm);
@@ -169,14 +174,22 @@ export function Battle({game,at,act,sound}:{game:Game;at:number;act:(move:Move)=
             {headings.map((dir,i)=><button type="button" key={dir} aria-pressed={c.shield===i} onClick={()=>execute(-i-1)}>{dir}</button>)}
           </div>
         </fieldset>
-        <p>Turn shields for free. Lasers reach {f.range} squares, missiles reach 6. Fighters bypass shields and cover at any range.</p>
         <div className={css.options}>
           <button type="button" onClick={()=>execute("auto")}>Auto-resolve</button>
           <button type="button" disabled={!ready} onClick={()=>close("peace")}>Negotiate<br/>{ready ? "+1 trust" : "Need 0 trust"}</button>
-          <button type="button" onClick={()=>close("retreat")}>Retreat<br/>−1 trust</button>
           <button type="button" onClick={()=>close("surrender")}>Surrender<br/>−{Math.min(4,game.alloy)} alloy</button>
         </div>
-        <p>1 campaign turn. Victory costs 3 trust. On defeat, {price}.</p>
+        <p>1 turn · Win at −3 trust · On defeat, {price}.</p>
+        <details className={css.help}>
+          <summary>Battle tactics</summary>
+          <p>Turn shields for free. Lasers reach {f.range} squares, missiles reach 6. Fighters bypass shields and cover at any range. Enemy missiles fire every third round.</p>
+          {f.rules===2 && <p>{[
+            "Terran defenders hold position and fire along clear lanes. Use cover to draw them out.",
+            "Veyari wings circle around your shields. Face the new threat before their missile salvo.",
+            "Korr interceptors charge before firing. Retreat behind rocks or turn your shields toward them.",
+            "Choir formations repair one hull behind cover. Move for a clear shot to break their screen."
+          ][game.worlds[at].owner]}</p>}
+        </details>
       </div>}
     </div>
   </section>;

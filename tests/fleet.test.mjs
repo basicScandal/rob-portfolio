@@ -79,3 +79,47 @@ test("auto resolves using the current board, with both victories and defeats pos
   }
   assert.deepEqual(endings,new Set(["loss","win"]));
 });
+
+test("fresh captains send fighters around rocks, old saves retain their missile opener",()=>{
+  const g=game();
+  const covered=forces(g,0), clear=forces(g,1), legacy=forces(g,0,1);
+  assert.equal(automatic(engage(covered),covered).command,"Fighters");
+  assert.equal(automatic(engage(clear),clear).command,"Missile");
+  assert.equal(automatic(engage(legacy),legacy).command,"Missile");
+  assert.equal(automatic(engage(legacy),legacy).next.foe,18);
+  const cooling={...engage(covered),cooldown:2};
+  assert.equal(automatic(cooling,covered).command,"Missile");
+});
+
+test("rivals in cover choose line advance, flank, intercept or shield repair",()=>{
+  const react=civ=>{
+    const f=forces({...game(),worlds:[{owner:civ}],rivals:[{civ,power:5}]},0);
+    const c=move(engage(f),f,"Missile");
+    assert.ok(!f.rocks.includes(c.foe));
+    assert.notEqual(c.pilot,c.foe);
+    return [c.foe,c.enemy];
+  };
+  assert.deepEqual(react(0),[18,9]);
+  assert.deepEqual(react(1),[12,9]);
+  assert.deepEqual(react(2),[17,9]);
+  assert.deepEqual(react(3),[19,10]);
+});
+
+test("all tactical doctrines resolve deterministically with upgraded and starter ships",()=>{
+  for(const civ of [0,1,2,3])for(const at of [0,1])for(const power of [3,5,8]){
+    for(const ship of [starter(0),starter(2),{...starter(0),engine:"Ion Drive",weapon:"Fighter bay",power:4}]){
+      const f=forces({...game(),ships:[ship],worlds:[{owner:civ},{owner:civ}],rivals:[{civ,power}]},at);
+      let c=engage(f);
+      const outcome=auto(c,f);
+      assert.ok(outcome.result);
+      while(!c.result&&c.round<=60){
+        const {next}=automatic(c,f);
+        assert.ok(!f.rocks.includes(next.foe));
+        assert.notEqual(next.foe,next.pilot);
+        assert.ok(next.enemy<=f.enemy&&next.hp<=f.hp);
+        c=next;
+      }
+      assert.deepEqual(c,outcome);
+    }
+  }
+});

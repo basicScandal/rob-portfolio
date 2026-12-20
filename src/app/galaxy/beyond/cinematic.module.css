@@ -52,6 +52,11 @@
 .formation>div:nth-of-type(2) {top:77%}
 .formation>div:nth-of-type(3) {left:26%; top:-44%; width:32%}
 .formation>div:nth-of-type(4) {left:26%; top:114%; width:32%}
+.formation[data-doctrine="1"]>div {left:32%;top:-38%}
+.formation[data-doctrine="1"]>div:nth-of-type(2) {top:92%}
+.formation[data-doctrine="2"]>div {left:61%;top:-13%;width:35%}
+.formation[data-doctrine="2"]>div:nth-of-type(2) {top:78%}
+.formation[data-doctrine="3"]>div {left:48%;top:-26%}
 .watch[data-still=true] .formation g {animation-play-state:paused}
 .heading {
   display:grid;
@@ -119,6 +124,26 @@
 @media(max-aspect-ratio: 9/10) {
   .formation {width:31vw;}
   .planet {width:178vw; top:26%;}
+}
+@media(max-width:520px){
+  .location {gap:8px;align-items:center;flex-wrap:wrap}
+  .location span {font-size:11px}
+  .deck output{font-size:13px;min-height:4.2em}
+}
+@media(max-height:500px){
+  .watch {min-height:calc(100svh - 40px);padding:8px 12px}
+  .heading {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px}
+  .heading .location {display:block;grid-area:auto}
+  .heading .location h2 {margin:0;font-size:16px}
+  .heading .gauge b {font-size:13px}
+  .location span,.gauge span,.watch .deck small {font-size:11px}
+  .gauge>div:first-child{margin-bottom:4px}
+  .watch .track{height:6px}
+  .deck,.end {gap:4px}
+  .deck output,.end p {font-size:12px;min-height:1.4em}
+  .watch .buttons button,.watch .end button {min-height:40px;padding:6px 10px;font-size:14px}
+  .watch .end h2 {font-size:20px}
+  .scene::after {background:linear-gradient(#030915 0%,transparent 25% 55%,#030915ee 79%,#030915 100%)}
 }
 @media (prefers-reduced-motion:reduce) {
   .formation { will-change:auto; }

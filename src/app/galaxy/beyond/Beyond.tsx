@@ -12,7 +12,7 @@ import {awards,blank,cleanSeed,daily,key,modes,randomSeed,record,restore,type Fi
 import type {Move} from "./model";
 import {useRadio} from "./useRadio";
 import {Flight} from "./Flight";
-import type {Course} from "./pilot";
+import {park,resume,type Course} from "./pilot";
 import f from "./flight.module.css";
 import s from "./beyond.module.css";
 
@@ -57,7 +57,7 @@ export function Beyond(){
   const save=useCallback((f:File)=>{
     current.current=f;
     show(f);
-    try{localStorage.setItem(key,JSON.stringify(f));}
+    try{localStorage.setItem(key,JSON.stringify({...f,view:f.game&&f.fight===null&&!f.game.ending?park(course.current):undefined}));}
     catch{alert("Storage unavailable. Progress lasts until you leave.");}
   },[]);
   useEffect(()=>{
@@ -65,7 +65,8 @@ export function Beyond(){
     fromRescue(params.get("chart")==="orri");
     setup(invitation(params));
     try{
-      const f=restore(localStorage.getItem(key));
+      const f:File&{view?:unknown}=restore(localStorage.getItem(key));
+      if(f.game&&f.fight===null)course.current=resume(f.view,f.game.worlds.length);
       current.current=f;show(f);
       choose(f.fight??f.game?.position??0);
       if(!params.has("seed")&&!params.has("chart"))view(navigation(f));
@@ -82,7 +83,7 @@ export function Beyond(){
       const now=Date.now();
       const elapsed=last?Math.floor((now-last)/1000):0;
       last=document.hidden?0:now;
-      if(elapsed<=0)return;
+      if(elapsed<=0&&!course.current)return;
       const f=current.current;
       const next=record(f,null,elapsed);
       if(next.archive.badges.length>f.archive.badges.length)notify(awards[4][0]+" · Hull paint unlocked");
@@ -107,7 +108,10 @@ export function Beyond(){
       if(reason(game,{type:"battle",at,result:"retreat"}))return;
       save({...file,fight:at});
     }
-    if(next==="New game")setup({...defaultSetup,seed:randomSeed()});
+    if(next==="New game"){
+      if(course.current&&active)save(current.current);
+      setup({...defaultSetup,seed:randomSeed()});
+    }
     if(next!==panel)ping("");
     pullBack(false);view(next);notify("");
     if(next!==panel){
@@ -127,13 +131,13 @@ export function Beyond(){
     if(!game || current.current.game!==game)return;
     const next=play(game,move);
     if(next===game)return;
-    if(panel!=="Map"||chart)course.current=null;
+    if(chart||move.type==="challenge"||move.type==="battle"||move.type==="build")course.current=null;
     const f=record(file,next);
     let target=next.position;
     if(move.type==="challenge"){
       const revealed=next.worlds.findIndex((w,i)=>w.seen&&w.owner===move.civ&&!game.worlds[i].seen);
       if(revealed>=0)target=revealed;
-    } else if("civ" in move || move.type==="answer" || move.type==="wait")target=at;
+    } else if("civ" in move || move.type==="answer" || move.type==="wait"||move.type==="recover")target=at;
     else if(move.type==="build")target=0;
     if(move.type==="battle")target=move.at;
     choose(target);
@@ -143,6 +147,8 @@ export function Beyond(){
     open(next.ending?"Report":"Map");
     const medal=f.archive.badges.find(b=>!file.archive.badges.includes(b));
     if(medal)notify(medal+" · New hull paint unlocked");
+    else if(move.type==="recover")notify(next.log.at(-1)??"");
+    else if(move.type==="answer"&&game.event)notify(game.event.title+" · "+next.log.at(-1));
     radio.sound(next.won?"win":next.event?"radio":move.type==="scout"?"move":"scan");
     if(panel==="Map") requestAnimationFrame(()=>{
       if(document.activeElement===document.body)focus.current?.querySelector<HTMLElement>("aside button:enabled")?.focus({preventScroll:true});

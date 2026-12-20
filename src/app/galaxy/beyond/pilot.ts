@@ -19,10 +19,25 @@ export function closest(p:Point,stars:Point[]) {
   return stars.reduce((a,b,i)=>distance(p,b)<distance(p,stars[a])?i:a,0);
 }
 
+// Keep only the view on reload. Even a suspended approach must never issue an order.
+export function park(course:Course|null) {
+  if(!course)return undefined;
+  const {x,y,heading,zoom}=course;
+  return {x,y,heading,zoom};
+}
+
+export function resume(view:unknown,count:number):Course|null {
+  if(!view||typeof view!=="object")return null;
+  const {x,y,heading,zoom}=view as Course;
+  const span=bounds(count);
+  if(![x,y,heading,zoom].every(Number.isFinite)||x<50||y<50||x>span.x-50||y>span.y-50||zoom<.48||zoom>2.1)return null;
+  return {x,y,heading,zoom,target:-1,vx:0,vy:0};
+}
+
 // Coordinates are sector units, velocities are units per second. A new helm input
 // cancels autopilot. Flying past a star never issues a campaign order.
-export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number) {
-  const span=bounds(stars.length);
+export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:number,worldCount=stars.length) {
+  const span=bounds(worldCount);
   const elapsed=clamp(dt,0,.05);
   const magnitude=Math.hypot(stick.x,stick.y);
   if(magnitude>.02)p.target=-1;
@@ -33,12 +48,13 @@ export function advance(p:Course,stars:Point[],stick:Point,boost:boolean,dt:numb
     dx=destination.x-p.x;
     dy=destination.y-p.y;
     const range=Math.hypot(dx,dy);
-    if(range<=105){
+    const radius=p.target<worldCount ? 105 : 45;
+    if(range<=radius){
       const id=p.target;
       p.vx=p.vy=0;p.target=-1;
       return id;
     }
-    speed=Math.min(1060,(range-74)*5.5);
+    speed=Math.min(1060,(range-radius+31)*5.5);
   }
   if(speed>0){
     const angle=Math.atan2(dy,dx);

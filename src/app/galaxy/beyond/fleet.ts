@@ -64,7 +64,9 @@ export type Combat = {
   round:number; pilot:number; foe:number; hp:number; enemy:number; missiles:number;
   shield:number; guard:number; cooldown:number; log:string; result?:Outcome;
 };
-export function forces(g:Game,at:number) {
+export const doctrines = ["Line defense","Flanking wing","Interceptor rush","Shield formation"];
+// Only battles already in flight at upgrade use the original turn rules.
+export function forces(g:Game,at:number,rules:1|2=2) {
   const rival = g.rivals.find(r=>r.civ===g.worlds[at].owner);
   const power = rival?.power ?? 4;
   const has = (name:string) => g.ships.some(s=>[s.weapon,s.engine,s.special,s.shield].includes(name));
@@ -72,7 +74,7 @@ export function forces(g:Game,at:number) {
   const fleet = fleetPower(g);
   const rocks = at%2 ? [3,9,25,22,26] : [2,11,16,24,29];
   return {
-    lead, rival, rocks, power, hp: Math.max(1, 7+fleet+g.ships.length-3*Number(has("Prototype"))),
+    rules, lead, rival, rocks, power, hp: Math.max(1, 7+fleet+g.ships.length-3*Number(has("Prototype"))),
     enemy:7+power, strength:2+Math.floor(fleet/3),
     block:has("Phase") ? 3 : 1, regen:Number(has("Living hull")), speed:has("Ion Drive") ? 2 : 1,
     range:has("Plasma Lance") ? 5 : 4, plasma:has("Plasma Lance") ? 2 : 0,
@@ -114,6 +116,11 @@ export function shot(c:Combat,f:Forces,arm:Attack) {
   if (arm==="Missile") return {damage:f.strength+3+bonus, reason:!c.missiles ? "Empty" : d>6 ? "Out of range" : ""};
   return {damage:f.strength+f.wing+1, reason:c.cooldown ? "Ready in "+c.cooldown : ""};
 }
+// Pilot and rival occupy the same tactical cells in both live and manual play.
+// A dash uses legal adjacent steps, so interceptors cannot jump through cover.
+function approach(n:Combat,f:Forces) {
+  return steps(n,f,true).sort((a,b)=>distance(a,n.pilot)-distance(b,n.pilot))[0] ?? n.foe;
+}
 export function move(c:Combat,f:Forces,command:number|Attack):Combat {
   if (c.result) return c;
   const n = {...c,round:c.round+1,cooldown:Math.max(0,c.cooldown-1)};
@@ -132,10 +139,24 @@ export function move(c:Combat,f:Forces,command:number|Attack):Combat {
   }
   // Missile fire every third exchange prevents indefinite stalemates behind cover.
   const salvo = c.round%3===0;
-  if (!salvo && (distance(n.foe,n.pilot)>4 || blocked(n,f))) {
-    const [next]=steps(n,f,true).sort((a,b)=>distance(a,n.pilot)-distance(b,n.pilot));
-    n.foe=next ?? c.foe;
-    n.log+=" Opponent moved.";
+  const tactic=f.rules===2 ? f.rival?.civ : undefined;
+  if(tactic===2 && !salvo && distance(n.foe,n.pilot)>1){
+    n.foe=approach(n,f);
+    n.log+=" Closing fast.";
+  }
+  const covered=blocked(n,f);
+  if(!salvo && tactic===1 && (covered || c.round%3===2)){
+    // Cross the pilot's shield axis, preferring the uncovered side.
+    const rank=(i:number)=>Number(bearing(n.pilot,i)!==n.shield)*12+
+      Math.abs(y(i)-y(n.pilot))*2-distance(i,n.pilot);
+    n.foe=steps(n,f,true).sort((a,b)=>rank(b)-rank(a))[0] ?? n.foe;
+    n.log+=" Wing flanking.";
+  } else if(!salvo && tactic===3 && covered){
+    n.enemy=Math.min(f.enemy,n.enemy+1);
+    n.log+=" Screen repairs 1.";
+  } else if (!salvo && (distance(n.foe,n.pilot)>4 || covered)) {
+    n.foe=approach(n,f);
+    n.log+=" Advancing.";
   } else {
     const braced = bearing(n.pilot,n.foe)===n.shield;
     const damage=Math.max(1,2+Math.floor(f.power/3)+Number(salvo)-(braced ? f.block : 0));
@@ -150,7 +171,8 @@ export function move(c:Combat,f:Forces,command:number|Attack):Combat {
 }
 // Spectator mode and Skip both use this same deterministic decision.
 export function automatic(c:Combat,f:Forces) {
-  const [best]=arms.filter(arm=>!shot(c,f,arm).reason).sort((a,b)=>shot(c,f,b).damage-shot(c,f,a).damage);
+  const order:Attack[]=f.rules===2 && c.round===1 && blocked(c,f) ? ["Fighters","Missile","Laser"] : [...arms];
+  const [best]=order.filter(arm=>!shot(c,f,arm).reason).sort((a,b)=>shot(c,f,b).damage-shot(c,f,a).damage);
   const command=best ?? steps(c,f).sort((a,b)=>distance(a,c.foe)-distance(b,c.foe))[0];
   const next=c.result ? c : move({...c,shield:bearing(c.pilot,c.foe)},f,command);
   return {command,next};

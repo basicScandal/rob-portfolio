@@ -1,4 +1,5 @@
 import type { Game, Mode, World } from "./model";
+import { validRecoveries } from "./discoveries.ts";
 
 export const modes:Mode[] = ["Frontier","Dominion","Daily","Sandbox"];
 export const civilizations = [
@@ -45,6 +46,7 @@ export function restore(raw:string|null):File {
   if (!a || a.totals.length!==4 || !a.totals.every(t=>Number.isInteger(t.wins)&&Number.isInteger(t.best)) || !a.reports.every(playable) || !a.worlds.every(valid) || !a.species.every(i=>Boolean(civilizations[i]))
     || !a.badges.every(s=>typeof s==="string") || !a.designs.every(s=>typeof s==="string") || !Number.isFinite(a.seconds)
     || (g && (!playable(g) || !g.worlds[g.position] || ![g.techs,g.tree,g.log,g.badges,g.rivals,g.ships].every(Array.isArray)
+      || (g.recovered!==undefined&&!validRecoveries(g.recovered))
       || !g.ships.length || (g.pending!==undefined&&!Array.isArray(g.pending)) || !g.rivals.every(r=>civilizations[r.civ]) || g.rivals.length!==3 || (g.event && !Array.isArray(g.event.choices))))
     || (fight!==null && !g?.worlds[fight])) throw Error("Unreadable galaxy");
   return file;

@@ -2,85 +2,18 @@
 
 import {useEffect, useEffectEvent, useRef, useState} from "react";
 import {Vessel} from "./Art";
-import {automatic,x,y,type Attack,type Combat,type Forces,type Outcome} from "./fleet.ts";
+import {strike,belt,exhaust} from "./ordnance";
+import {automatic,doctrines,shot,x,y,type Combat,type Forces,type Outcome} from "./fleet.ts";
 import type {Game} from "./model";
 import {civilizations} from "./records";
 import css from "./cinematic.module.css";
 
-type Point = {x:number;y:number};
 type Brush = CanvasRenderingContext2D;
 const maps=["home","about","projects","hackathons","talks","writing","contact","home"];
 const cyan="#8effec",amber="#ffae72";
 const clamp=(v:number)=>Math.max(0, Math.min(1,v));
 const smooth=(v:number)=>clamp(v)**2*(3-2*clamp(v));
 const stars=Array.from({length:220},(_,i)=>[(i*.61803)%1,(i*.83147)%1,(i*.717)%1]);
-
-function bloom(ctx:Brush,p:Point,r:number,color:string) {
-  const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
-  glow.addColorStop(0,color);
-  glow.addColorStop(1,color+"00");
-  ctx.fillStyle=glow;
-  ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
-}
-
-// Fly three rounds in an expanding fan, then converge on the target shield.
-function strike(ctx:Brush,a:Point,b:Point,arm:Attack,t:number,scale:number,tint:string,kill:boolean) {
-  if (t<0 || t>1.85) return;
-  const dx=b.x-a.x,dy=b.y-a.y;
-  const angle=Math.atan2(dy,dx);
-  ctx.save();
-  ctx.translate(a.x,a.y);
-  ctx.rotate(angle);
-  ctx.scale(scale,scale);
-  const distance=Math.hypot(dx,dy)/scale;
-  const laser=arm==="Laser";
-  const speed=laser ? .38 : 1;
-  for(const lane of [-1,0,1]){
-    const z=(t- (1-speed) * .65 - (lane+1)*.055)/speed;
-    if(z<0 || z>1)continue;
-    const arc=(u:number)=>lane*(11*(1-u)+(laser ? 0 : arm==="Fighters" ? 76 : 47)*Math.sin(u*Math.PI));
-    const sx=(v:number)=>v*distance;
-    ctx.beginPath();
-    for(let i=0;i<=16;i++){
-      const u=Math.max(0,z-i*(laser ? .56 : .26)/16);
-      ctx.lineTo(sx(u),arc(u));
-    }
-    ctx.lineWidth=laser?5:3;
-    ctx.strokeStyle=tint+"66";
-    ctx.stroke();
-    ctx.lineWidth=1.5;
-    ctx.strokeStyle=laser?"#fefff9":tint;
-    ctx.stroke();
-    const p={x:sx(z),y:arc(z)};
-    bloom(ctx,p,laser ? 13:18,tint);
-    if (!laser) {
-      ctx.save();
-      ctx.translate(p.x,p.y);
-      ctx.rotate(Math.atan2(arc(z+.02)-arc(z),.02*distance));
-      ctx.fillStyle="#fffbea";
-      if(arm==="Fighters") {
-        ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-12,9);ctx.lineTo(-6,0);ctx.lineTo(-12,-9);ctx.closePath();ctx.fill();
-      } else ctx.fillRect(-7,-3,17,6);
-      ctx.restore();
-    }
-  }
-  const impact=t-.89;
-  if(impact>0 && impact<.93){
-    ctx.translate(distance,0);
-    ctx.globalAlpha=clamp(1-impact);
-    const radius=kill ? 136:66;
-    ctx.lineWidth=4;
-    ctx.strokeStyle=tint;
-    ctx.beginPath();ctx.arc(0,0,38+impact*35,2,4.3);ctx.stroke();
-    bloom(ctx,{x:0,y:0},radius*(1.1-impact),kill ? "#ff9038" : tint);
-    for(let i=0;i<(kill?56:23);i++) {
-      const d=radius*(1-Math.pow(1-impact,3))*(.4+(i*.618)%1);
-      ctx.fillStyle=i%4 ? tint : "#fffbd2";
-      ctx.fillRect(Math.cos(i*2.4)*d,Math.sin(i*2.4)*d,5-i%4,5-i%3);
-    }
-  }
-  ctx.restore();
-}
 
 const marks=[.15,.415,.55,.817];
 type Props={
@@ -112,6 +45,9 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
   const report=useRef<HTMLHeadingElement>(null);
   const {command,next}=automatic(c,f);
   const world=game.worlds[at], enemy=world.owner;
+  const screened=shot(c,f,"Laser").reason==="Blocked";
+  const movedBehindCover=shot(next,f,"Laser").reason==="Blocked";
+  const doctrine=f.rules===2?enemy:-1;
   const counter=c.round%3===0?"Missile":"Laser";
   const result=c.result;
   const advance=useEffectEvent(()=>{
@@ -123,23 +59,31 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
     setBeat(stage);
     checkpoint(stage,speed);
     if(stage===1) sound(command==="Fighters" ? "move" : command==="Laser" ? "laser" : "missile");
+    if((stage===2 && !next.enemy)||(stage===4 && !next.hp)) sound("loss");
     if(stage===3 && next.hp<c.hp) sound(counter==="Laser" ? "laser" : "missile");
   });
   const draw=useEffectEvent((t:number,reduced:boolean,w:number,h:number,ctx:Brush|null)=>{
     if(!ally.current || !foe.current)return;
     const scale=Math.min(w/860,h/520,1.7);
     const mobile=w<h*.92;
+    const compact=h<445;
     const phase=reduced ? 0 : c.round-1+t;
     const entry=!reduced && c.round===1 ? 1-smooth(t/.24) : 0;
     const drift=Math.sin(phase*2.2);
     function position(rival:boolean) {
       const origin=rival ? c.foe : c.pilot, target=rival?next.foe:next.pilot;
-      const k=reduced ? 0 : smooth((t-(rival ? .56 : .16))/.35);
+      const maneuverAt = rival ? (doctrine===2 ? .40 : .56) : .16;
+      const k=reduced ? 0 : smooth((t-maneuverAt)/.35);
+      const breadth=rival&&doctrine===1 ? 1.7 : 1;
+      const bank=clamp((t-(rival ? .22 : .62))/.31);
+      const evade=reduced||result ? 0 : Math.sin(Math.PI*bank)*breadth;
       const offsetX=(x(origin)-3+(x(target)-x(origin))*k)*.022;
       const offsetY=(y(origin)-2+(y(target)-y(origin))*k)*.04;
       const sign=rival ? 1 : -1;
+      const lane=(mobile ? .107 : compact ? .026 : .075)+(compact ? .038 : .072)*Math.sin(phase*1.61);
+      const shift=sign*(lane+evade*(compact ? .025 : .046));
       return {x:w*(.5+sign*(.204+entry*.15+.044*drift)+offsetX),
-        y:h*(.46-sign*((mobile ? .107 : .075)+.072*Math.sin(phase*1.61))+offsetY)};
+        y:h*((compact ? .42 : .46)-shift+offsetY*(compact ? .55 : 1)),roll:evade*.21*sign};
     }
     const a=position(false),b=position(true);
     const angle=Math.atan2(b.y-a.y,b.x-a.x);
@@ -150,7 +94,7 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
       const hit=t-(rival ? .415 : .817);
       const hurt=rival ? next.enemy<c.enemy : next.hp<c.hp;
       const kick=!hurt || reduced || hit<0 || hit>.13 ? 0 : Math.sin(hit*45)*(rival?1:-1)*8*scale;
-      node.style.transform=`translate3d(${p.x+kick}px,${p.y}px,0) translate(-50%,-50%) rotate(${angle}rad) scaleX(${rival?-1:1})`;
+      node.style.transform=`translate3d(${p.x+kick}px,${p.y}px,0) translate(-50%,-50%) rotate(${angle+p.roll}rad) scaleX(${rival?-1:1})`;
       node.style.opacity=dead?"0":String((rival?!next.enemy:!next.hp) && !reduced ? 1-smooth(hit/.17) : 1);
     }
     if(!ctx) return;
@@ -163,9 +107,13 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
       ctx.fillRect((u*w+phase*24*z)%w,v*h,size,size);
     }
     ctx.globalAlpha=1;
+    const cover=t<.55 ? screened : movedBehindCover;
+    if(cover && !result)belt(ctx,a,b,scale,phase);
     if(reduced || result) return;
-    if(typeof command==="string") strike(ctx,a,b,command,(t-.15)/.29,scale,cyan,!next.enemy);
-    if(next.hp<c.hp)strike(ctx,b,a,counter,(t-.55)/.29,scale,amber,!next.hp);
+    exhaust(ctx,a,angle+a.roll,phase,scale,(t<.817?c.hp:next.hp)/f.hp);
+    exhaust(ctx,b,angle+b.roll+Math.PI,phase,scale,(t<.415?c.enemy:next.enemy)/f.enemy);
+    if(typeof command==="string") strike(ctx,a,b,command,(t-.15)/.29,scale,cyan,!next.enemy,screened);
+    if(next.hp<c.hp)strike(ctx,b,a,counter,(t-.55)/.29,scale,amber,!next.hp,movedBehindCover);
   });
 
   // Drive the scene directly. React only receives the four volley cues and
@@ -215,14 +163,18 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
       motion.removeEventListener("change",sync);
     };
   },[paused,result,speed,c.round]);
+  useEffect(()=>{
+    const layer=canvas.current;
+    return ()=>{if(layer) layer.width=layer.height=0;};
+  },[]);
   useEffect(()=>{if(result) report.current?.focus({preventScroll:true});},[result]);
 
   const disabled=result || paused;
   const message=result ? c.log : paused ? "Battle paused" :
-    beat===0 ? (c.round===1?"Fleets approaching":c.log) :
+    beat===0 ? (c.round===1?(screened?"Asteroid cover · Lasers blocked":"Fleets approaching"):c.log) :
     beat<2 ? (typeof command==="number"?"Taking cover":command+" away") :
     beat<3 ? (next.enemy<c.enemy?"Direct hit · −"+(c.enemy-next.enemy)+" rival hull":"Formation shifted") :
-    beat<4 && next.enemy ? (next.hp<c.hp?"Incoming "+counter.toLowerCase():"Rival maneuver") : next.log;
+    beat<4 && next.enemy ? (next.hp<c.hp?"Incoming "+counter.toLowerCase():["Advancing","Wing flanking","Closing fast","Screen repairing hull"][doctrine]??"Rival maneuver") : next.log;
   return <section className={css.watch} aria-label="Fleet battle" data-still={!!disabled}>
     <div className={css.scene} aria-hidden="true" ref={scene}>
       <div className={css.planet} style={{backgroundImage:"url(/first-light/"+maps[world.kind]+".png)"}}/>
@@ -232,7 +184,7 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
           <Vessel civ={game.civ} hull={ship.hull} paint={ship.paint}/>
         </div>)}
       </div>
-      <div ref={foe} className={css.formation}>
+      <div ref={foe} className={css.formation} data-doctrine={doctrine}>
         <Vessel civ={enemy} hull={f.power>=6?"Cruiser":"Frigate"}/>
         <div><Vessel civ={enemy} hull="Scout"/></div>
         <div><Vessel civ={enemy} hull="Scout"/></div>
@@ -241,7 +193,7 @@ export function Cinematic({game,at,f,c,price,paused,saved,sound,play,change,clos
     </div>
     <div className={css.heading}>
       <Gauge name={f.lead.name} hp={beat>=4?next.hp:c.hp} max={f.hp}/>
-      <div className={css.location}><h2>{world.name} orbit</h2><span>Round {c.round-Number(!!result)}</span></div>
+      <div className={css.location}><h2>{world.name} orbit</h2><span>Round {c.round-Number(!!result)}{doctrine>=0&&" · "+doctrines[doctrine]}</span></div>
       <Gauge name={civilizations[enemy][1]} hp={beat>=2?next.enemy:c.enemy} max={f.enemy}/>
     </div>
     {result ? <div key="result" className={css.end}>
