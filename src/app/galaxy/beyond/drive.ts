@@ -1,25 +1,31 @@
 import {advance,bounds,clamp,closest,distance,type Course,type Point} from "./pilot";
 
+import {traffic} from "./drift";
+import {crossing,type Sector} from "./routes";
+
 export type FlightApi={
+  find:()=>void;
   fly:(id:number)=>void;
   zoom:(factor:number)=>void;
   cancel:()=>void;
 };
 type Instruments={near:number;target:number;inRange:boolean};
 type Controls={
-  field:HTMLElement; pilot:Course; stars:Point[]; dock:(id:number)=>void;
+  field:HTMLElement; sector:Sector; pilot:Course; stars:Point[]; dock:(id:number)=>void;
   update:(info:Instruments)=>void; sound:(name:string)=>void;
 };
 
 // A single frame loop owns input, projection and painting. React only hears about
 // changes of destination, arrival and crossings of the docking threshold.
-export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
+export function drive({field,pilot:p,stars,sector,dock,update,sound}:Controls) {
   const panel=field.parentElement as HTMLElement;
   const get=(name:string)=>panel.querySelector<HTMLElement>("[data-"+name+"]")!;
   const sky=get("sky"),dust=get("dust"),ship=get("vessel"),radar=get("locator"),stick=get("stick"),needle=get("thumb"),speed=get("speed");
   const bearing=get("bearing");
   const nodes=Array.from(field.querySelectorAll<HTMLElement>("[data-system]"));
   const span=bounds(stars.length);
+  const drift=traffic(field,sector,stars);
+  const {points}=drift;
   const reduce=matchMedia("(prefers-reduced-motion:reduce)");
   const keys=new Set<string>();
   const inputs=new Map<number,Point>();
@@ -34,24 +40,33 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
     keys.clear();inputs.clear();start=null;drag=false;pinch=0;
     vector={x:0,y:0};stick.hidden=true;p.vx=p.vy=0;
   }
-  function render(){
+  function render(steady=false){
     const small=width<670;
     scale=Math.min(1.35,Math.max(.56,Math.min(width/840,height/630)))*zoom;
     const cx=width*.5,cy=height*.47;
-    const near=closest(p,stars);
+    const near=drift.nearest(p,closest(p,stars));
     const selected=p.target<0?near:p.target;
-    const inRange=distance(p,stars[near])<=172;
+    const inRange=distance(p,points[near])<=172;
     const next=[near,p.target,inRange].join("/");
-    if(last!==next){last=next;update({near,target:p.target,inRange});}
+    const changed=last!==next;
+    if(changed){last=next;update({near,target:p.target,inRange});}
     const v=Math.round(Math.hypot(p.vx,p.vy));
     if(v!==lastSpeed){speed.textContent=String(v);lastSpeed=v;}
     const shift=(el:HTMLElement,x:number,y:number)=>{el.style.transform="translate3d("+x+"px,"+y+"px,0)";};
     const depth=reduce.matches?0:1;
-    shift(sky,(span.x*.5-p.x)*.043*depth,(span.y*.5-p.y)*.043*depth);
-    shift(dust,(span.x*.5-p.x)*.157*depth,(span.y*.5-p.y)*.157*depth);
-    ship.style.transform="translate(-50%,-50%) rotate("+p.heading+"rad)";
-    ship.style.setProperty("--burn",String(clamp(v/380,.14,1.8)));
-    radar.style.transform="translate("+p.x/span.x*100+"%,"+p.y/span.y*100+"%)";
+    if(!steady){
+      shift(sky,(span.x*.5-p.x)*.043*depth,(span.y*.5-p.y)*.043*depth);
+      shift(dust,(span.x*.5-p.x)*.157*depth,(span.y*.5-p.y)*.157*depth);
+      ship.style.transform="translate(-50%,-50%) rotate("+p.heading+"rad)";
+      ship.style.setProperty("--burn",String(clamp(v/380,.14,1.8)));
+      radar.style.transform="translate("+p.x/span.x*100+"%,"+p.y/span.y*100+"%)";
+    }
+    drift.paint(p,width,height,scale,steady);
+    if(steady&&!changed&&selected<stars.length)return;
+    drift.icons.forEach((el,i)=>{
+      const active=i+stars.length===selected;
+      if(el.hasAttribute("data-lock")!==active)el.toggleAttribute("data-lock",active);
+    });
     nodes.forEach((el,i)=>{
       const dx=(stars[i].x-p.x)*scale,dy=(stars[i].y-p.y)*scale;
       const x=cx+dx,y=cy+dy;
@@ -69,33 +84,54 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
       const tab=x<24||x>width-24||y<85||y>height-123?-1:0;
       if(el.tabIndex!==tab)el.tabIndex=tab;
     });
-    const dx=(stars[selected].x-p.x)*scale,dy=(stars[selected].y-p.y)*scale;
+    const dx=(points[selected].x-p.x)*scale,dy=(points[selected].y-p.y)*scale;
     const ratio=Math.max(1,Math.abs(dx)/Math.max(20,cx-32),Math.abs(dy)/Math.max(25,cy-(small?145:112)));
     bearing.hidden=ratio<=1;
     if(!bearing.hidden)bearing.style.transform="translate("+dx/ratio+"px,"+dy/ratio+"px) rotate("+Math.atan2(dy,dx)+"rad)";
   }
   function tick(now:number){
     frame=0;
-    const dt=time?Math.min((now-time)/1000,.05):1/60;
+    const idle=!keys.size&&!drag&&!p.vx&&!p.vy&&p.target<0&&zoom===p.zoom;
+    if(idle&&time&&now-time<41&&!reduce.matches){request();return;}
+    const dt=time?Math.min((now-time)/1000,.06):1/60;
+    drift.move(dt,reduce.matches);
     time=now;
     const pressed=(a:string,b:string)=>Number(keys.has(a)||keys.has(b));
     const input=drag?vector:{x:pressed("d","arrowright")-pressed("a","arrowleft"),y:pressed("s","arrowdown")-pressed("w","arrowup")};
-    const arrived=advance(p,stars,input,keys.has("b")||Math.hypot(input.x,input.y)>1.6,dt);
+    const arrived=advance(p,points,input,keys.has("b")||Math.hypot(input.x,input.y)>1.6,dt,stars.length);
     zoom+=(p.zoom-zoom)*(reduce.matches?1:1-Math.exp(-dt*14));
     if(Math.abs(p.zoom-zoom)<.001)zoom=p.zoom;
-    render();
-    if(arrived!==-1){dock(arrived);return;}
-    if(keys.size||drag||p.vx||p.vy||p.target>=0||zoom!==p.zoom)request();
+    render(idle);
+    if(arrived!==-1){arrive(arrived);return;}
+    if(p.target<0&&(drag||keys.size||p.vx||p.vy)){
+      const hit=sector.contacts.findIndex(site=>site.kind!=="patrol"&&distance(p,site.home)<(site.kind==="gate"?32:48));
+      if(hit>=0){arrive(hit+stars.length);return;}
+    }
+    if(!reduce.matches||keys.size||drag||p.vx||p.vy||p.target>=0||zoom!==p.zoom)request();
     else time=0;
   }
   function cancel(){p.target=-1;stop();request();}
+  function arrive(id:number){
+    const site=sector.contacts[id-stars.length];
+    stop();
+    if(site?.kind==="gate"){
+      const other=sector.slots[site.id===4?5:4];
+      Object.assign(p,crossing(site.home,other,stars.length));
+      if(!reduce.matches)field.animate([
+        {opacity:.22,transform:"scale(1.65)"},{opacity:1,transform:"scale(1)"}
+      ],{duration:800,easing:"cubic-bezier(.2,.8,.2,1)"});
+      render();
+    }
+    dock(id);request();
+  }
   function fly(id:number){
-    if(!stars[id])return;
+    if(!points[id])return;
     stop();p.target=id;
     sound("move");
     if(reduce.matches){
-      p.x=stars[id].x-106;p.y=stars[id].y+42;p.target=-1;
-      render();dock(id);
+      p.x=clamp(points[id].x-(id<stars.length?106:36),50,span.x-50);
+      p.y=clamp(points[id].y+24,50,span.y-50);p.target=-1;
+      render();arrive(id);
     }else request();
   }
   function magnify(factor:number){
@@ -105,7 +141,7 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
     }
     p.zoom=clamp(p.zoom*factor,.48,2.1);request();
   }
-  function resize(){width=field.clientWidth;height=field.clientHeight;render();request();}
+  function resize(){width=field.clientWidth;height=field.clientHeight;drift.move(0,reduce.matches);render();request();}
   const observer=new ResizeObserver(resize);
   observer.observe(field);
   const watch=new IntersectionObserver(([entry])=>{
@@ -115,6 +151,7 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
   watch.observe(field);
   document.addEventListener("visibilitychange",()=>{if(document.hidden){stop();pause();}else request();},on);
   window.addEventListener("blur",()=>{stop();request();},on);
+  reduce.addEventListener("change",request,on);
   const directions=["w","s","a","d","arrowup","arrowdown","arrowleft","arrowright","b"];
   window.addEventListener("keydown",e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||e.target instanceof HTMLInputElement)return;
@@ -128,7 +165,8 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
       if(k==="escape")cancel();
       if(k==="+"||k==="=")magnify(1.4);
       if(k==="-")magnify(.72);
-      if(k==="e"&&p.target<0){e.preventDefault();fly(closest(p,stars));}
+      if(k==="e"&&p.target<0){e.preventDefault();fly(drift.nearest(p,closest(p,stars)));}
+      if(k==="f"&&p.target<0){e.preventDefault();fly(drift.find(p));}
     }
   },on);
   window.addEventListener("keyup",e=>{keys.delete(e.key.toLowerCase());request();},on);
@@ -181,7 +219,7 @@ export function drive({field,pilot:p,stars,dock,update,sound}:Controls) {
     blocked=false;
   },{...on,capture:true});
   resize();
-  return {fly,zoom:magnify,cancel,dispose(){
+  return {fly,find:()=>fly(drift.find(p)),zoom:magnify,cancel,dispose(){
     closed=true;signal.abort();pause();watch.disconnect();observer.disconnect();stop();p.target=-1;
   }};
 }

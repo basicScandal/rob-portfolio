@@ -280,6 +280,10 @@
 @media(prefers-reduced-motion:reduce){
   .game :is(button,a):active{transform:none}
 }
+@media(max-height:500px){
+  .game .header{min-height:40px}
+  .game .header button,.game .header a{min-height:38px}
+}
 @media(forced-colors:active){
   .game button[aria-pressed=true]{outline:2px solid Highlight}
   .star span{color:ButtonText;background:ButtonFace}

@@ -2,6 +2,7 @@ import type { Game, Move, Tech } from "./model";
 import { advance, award, battle, claim, diplomacy, discover, faction, greeting, reply } from "./empires.ts";
 import { answer, deliveries, stories, transmission } from "./encounters.ts";
 import { buildError } from "./fleet.ts";
+import { discoveries, discoveryScore, recover, recoveryError } from "./discoveries.ts";
 import { shuffled, snapshot } from "./stellar.ts";
 
 export { create } from "./stellar.ts";
@@ -39,6 +40,7 @@ export function reason(g:Game,m:Move):string {
   const metal=(n:number)=>g.alloy<n ? "Need "+(n-g.alloy)+" more alloy." : "";
   const data=(n:number)=>g.data<n ? "Need "+(n-g.data)+" more data." : "";
   switch(m.type) {
+    case "recover": return recoveryError(g,m.id);
     case "wait": return "";
     case "scout": return g.worlds[m.at].seen ? "Already charted." : "";
     case "settle": {
@@ -88,6 +90,7 @@ export function reason(g:Game,m:Move):string {
 
 export function describe(g:Game,m:Move):string {
   switch(m.type) {
+    case "recover": return recoveryError(g,m.id)||discoveries(g)[m.id].reward;
     case "wait": return "1 turn";
     case "scout": return g.techs.includes("Warp Gates") ? "Chart up to two stars" : "Chart a star";
     case "settle": return cost(g)+" alloy · +5 points";
@@ -138,7 +141,7 @@ function chart(g:Game,at:number) {
   g.log.push(result.join(" · "));
 }
 
-function execute(g:Game,m:Move) {
+function execute(g:Game,m:Exclude<Move,{type:"recover"}>) {
   switch(m.type) {
     case "wait":
       g.log.push("Shipyards ran a full production cycle.");
@@ -194,24 +197,27 @@ function execute(g:Game,m:Move) {
   }
 }
 
-function conclude(g:Game) {
+function conclude(g:Game,spentTurn:boolean) {
   const allies=g.rivals.filter(r=>r.allied).length;
   const colonies=g.worlds.filter(w=>w.owner===g.civ).length;
-  g.score=g.worlds.filter(w=>w.seen).length+colonies*5+g.techs.length*4+allies*8;
+  g.score=g.worlds.filter(w=>w.seen).length+colonies*5+g.techs.length*4+allies*8+discoveryScore(g);
   if (!g.limit) return;
   const union=g.mode!=="Dominion"&&allies===3;
   g.won=union||g.score>=g.target;
   if (g.won) {
     g.ending=union ? "The four flags fly together" : "A new constellation";
     if (!allies) award(g,"Zero Trust");
-  } else if (g.turn===g.limit) g.ending="The council adjourns";
+  } else if (spentTurn&&g.turn===g.limit) g.ending="The council adjourns";
 }
 
 // Charge before production. Only colonies and technologies held at the start pay out.
 export function play(original:Game,m:Move):Game {
   if (reason(original,m)) return original;
   const g=structuredClone(original);
-  if (m.type==="answer") {
+  if (m.type==="recover") {
+    recover(g,m.id);
+    conclude(g,false);
+  } else if (m.type==="answer") {
     if (g.event?.civ!==undefined) reply(g,g.event.civ,m.choice);
     else answer(g,m.choice);
     g.event=null;
@@ -228,7 +234,7 @@ export function play(original:Game,m:Move):Game {
     }
     g.frames.push(snapshot(g));
     g.frames=g.frames.slice(-64);
-    conclude(g);
+    conclude(g,true);
     if (!g.ending) {
       const first=m.type==="scout" && g.rivals.find(r=>r.civ===g.worlds[m.at].owner &&
         !original.worlds.some(w=>w.owner===r.civ && w.seen));

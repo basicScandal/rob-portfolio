@@ -6,6 +6,7 @@ export type Rival = { civ:number; trust:number; power:number; research:number; a
 export type Tech = { name:string; branch:string; cost:number; detail:string; needs:string };
 export type Event = { title:string; body:string; choices:string[]; civ?:number };
 export type Game = {
+  recovered?: number[];
   pending?: {turn:number; text:string; alloy:number; data:number}[];
   mode:Mode; seed:string; civ:number; turn:number; limit:number; target:number; score:number;
   worlds:World[]; rivals:Rival[]; techs:string[]; tree:Tech[]; ships:Ship[];
@@ -13,6 +14,7 @@ export type Game = {
   badges:string[]; frames:number[][]; ending:string; won:boolean;
 };
 export type Move =
+ | {type:"recover"; id:number}
  | {type:"scout"|"settle"|"terraform"; at:number}
  | {type:"wait"}
  | {type:"research"; name:string}
